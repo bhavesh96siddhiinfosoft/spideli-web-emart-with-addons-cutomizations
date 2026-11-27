@@ -1279,4 +1279,9 @@ return [
     'provider_sub_mine_intro' => 'Formules achetées auprès de prestataires.',
     'provider_sub_active' => 'Actif',
     'provider_sub_until' => 'Jusqu\'au',
+    // #115 multi-store cart
+    'ms_cart_limit' => "Votre panier contient déjà des produits de :count établissements, le maximum autorisé. Terminez cette commande ou retirez d'abord les produits d'un établissement.",
+    'ms_cart_other_service' => "Votre panier contient des produits d'un autre service. Terminez d'abord cette commande, ou videz le panier.",
+    'ms_cart_notice' => 'Votre panier contient des produits de :count établissements différents. Chaque établissement prépare et livre sa propre commande ; vous payez une seule fois.',
+    'ms_order_failed' => "Vos commandes n'ont pas pu être passées. Contactez le support avant de réessayer.",
 ];

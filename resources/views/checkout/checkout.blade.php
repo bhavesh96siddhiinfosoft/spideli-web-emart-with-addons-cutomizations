@@ -297,6 +297,7 @@
         </div>
     </div>
     <script src="{{ asset('js/geofirestore.js') }}"></script>
+    @include('checkout.partials.multi_store_orders')   {{-- #115 --}}
 
     <script type="text/javascript">
 
@@ -481,7 +482,9 @@
                     if (couponSnapshots.docs && couponSnapshots.docs.length) {
                         var coupondata = couponSnapshots.docs[0].data();
                         if (coupondata.vendorID != undefined) {
-                            if (coupondata.vendorID == vendor_id) {
+                            var msStoreIds = [];   // #115: the stores of the cart
+                            try { msStoreIds = JSON.parse($('#ms_store_ids').val() || '[]'); } catch (e) { msStoreIds = []; }
+                            if (msStoreIds.length > 1 ? msStoreIds.indexOf(String(coupondata.vendorID)) >= 0 : coupondata.vendorID == vendor_id) {
                                 discount = coupondata.discount;
                                 discountType = coupondata.discountType;
                                 $.ajax({
@@ -493,7 +496,8 @@
                                         discount: discount,
                                         discountType: discountType,
                                         is_checkout: 1,
-                                        coupon_id: coupondata.id
+                                        coupon_id: coupondata.id,
+                                        coupon_vendor_id: coupondata.vendorID   // #115: this store's products only
                                     },
                                     success: function(data) {
                                         data = JSON.parse(data);
@@ -906,6 +910,14 @@
                     });
                     return false;
                 }
+                var msClosed = await spideliMsClosedStores();   // #115: the other stores of the cart
+                if (msClosed.length) {
+                    Swal.fire({
+                        text: "{{trans('lang.restaurant_closed_message')}}" + ' (' + msClosed.join(', ') + ')',
+                        icon: "error"
+                    });
+                    return false;
+                }
             }
 
             userDetailsRef.get().then(async function(userSnapshots) {
@@ -919,6 +931,7 @@
                         $(".product-item").each(function(index) {
                             var product_id = $(this).attr("data-id");
                             var item_id = product_id;
+                            var lineStore = $(this).closest('.ms-store-block').attr('data-store-id') || vendorID;   // #115
                             var price = $("#price_" + product_id).val();
                             var dis_price = $("#dis_price_" + product_id).val();
                             var item_price = $("#item_price_" + product_id).val();
@@ -951,7 +964,7 @@
                                 var variant_info = null;
                             }
 
-                            let taxSettingConvert = cart.item[vendorID][item_id].taxSetting;
+                            let taxSettingConvert = cart.item[lineStore][item_id].taxSetting;
                             if (Array.isArray(taxSettingConvert) && taxSettingConvert.length > 0) {
                                 taxSettingConvert = taxSettingConvert.map(tax => {
                                     let enableValue = tax.enable;
@@ -966,7 +979,7 @@
                                     };
                                 });
                             }
-                            let itemDeliveryCharges = (cart.item && cart.item[vendorID] && cart.item[vendorID][item_id] && cart.item[vendorID][item_id].delivery_charges) ? cart.item[vendorID][item_id].delivery_charges : [];
+                            let itemDeliveryCharges = (cart.item && cart.item[lineStore] && cart.item[lineStore][item_id] && cart.item[lineStore][item_id].delivery_charges) ? cart.item[lineStore][item_id].delivery_charges : [];
 
                             var orderLine = {
                                 'id': product_id,
@@ -983,7 +996,7 @@
                                 'isWholesale': is_wholesale,
                                 'wholesaleMinQty': wholesale_min_qty,
                                 'quantity': parseInt(quantity),
-                                'vendorID': vendorDetails.id,
+                                'vendorID': lineStore,   // #115: the line's own store
                                 'extras_price': extras_price,
                                 'extras': extras,
                                 'variant_info': variant_info,
@@ -1645,7 +1658,7 @@
                                 };
                             }
                             var psc = await productServiceCommissionRule(vendorDetails, section_id);   // point 87
-                            database.collection('vendor_orders').doc(id_order).set({
+                            spideliWriteOrder(id_order, {   // #115: one order per store when the cart has several
                                 'productServiceCommissionType': psc.productServiceCommissionType,   // point 87
                                 'productServiceCommissionValue': psc.productServiceCommissionValue,
                                 'address': address,
@@ -1729,6 +1742,7 @@
                                                             console.error("Error sending order email:", mailErr);
                                                         }
                                                     }
+                                                    await spideliMsAfterOrders(userDetails.id, scheduleTime, authorName, subject, message);   // #115
                                                     jQuery("#overlay").hide();
                                                     window.location.href = "<?php echo url('success'); ?>";
                                                 });
@@ -1745,6 +1759,7 @@
                                                     console.error("Error sending order email:", mailErr);
                                                 }
                                             }
+                                            await spideliMsAfterOrders(userDetails.id, scheduleTime, authorName, subject, message);   // #115
                                             jQuery("#overlay").hide();
                                             window.location.href = "<?php echo url('success'); ?>";
                                         }

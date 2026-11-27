@@ -48,6 +48,11 @@
 @if ($message = Session::get('success'))
 
     <script src="{{ asset('js/geofirestore.js') }}"></script>
+    @include('checkout.partials.multi_store_orders')   {{-- #115 --}}
+    {{-- #115: the split of the paid cart (several stores), worked out on the server from the session cart --}}
+    <script type="text/javascript">
+        var spideliMsSplitData = @json(is_array($cart ?? null) && \App\Services\MultiStoreCart::isMulti($cart) ? \App\Services\MultiStoreCart::summary($cart) : null);
+    </script>
 
     <script type="text/javascript">
 
@@ -164,7 +169,7 @@
                             };
                         }
                         var psc = await productServiceCommissionRule(vendorDetails, order_json.section_id);   // point 87
-                        database.collection('vendor_orders').doc(id_order).set({
+                        spideliWriteOrder(id_order, {   // #115: one order per store when the cart had several
                             'productServiceCommissionType': psc.productServiceCommissionType,   // point 87
                             'productServiceCommissionValue': psc.productServiceCommissionValue,
                             'address': address,
@@ -225,6 +230,7 @@
                                     } catch (mailErr) {
                                         console.error("Error sending order email:", mailErr);
                                     }
+                                    await spideliMsAfterOrders(userDetails.id, scheduleTime, userDetails.firstName, order_json.subject, order_json.message);   // #115
                                     data = JSON.parse(data);
                                 }
                             });

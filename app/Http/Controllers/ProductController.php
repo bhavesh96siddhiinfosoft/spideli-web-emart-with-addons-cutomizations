@@ -61,10 +61,22 @@ class ProductController extends Controller
 
         $cart = Session::get('cart', []);
 
-        // Initialize cart structure if empty
-        if (!isset($cart['item'][$vendor_id])) {
-            $cart['item'][$vendor_id] = [];
+        /* #115: a product of another store: kept beside the others when the multi-store cart is on (same service,
+         * under the admin's limit); otherwise the cart starts again with this store, as before. */
+        $msDecision = \App\Services\MultiStoreCart::decide($cart, $vendor_id, $_COOKIE['section_id'] ?? '');
+        if ($msDecision === 'limit' || $msDecision === 'section') {
+            echo json_encode([
+                'status' => false,
+                'message' => $msDecision === 'limit'
+                    ? trans('lang.ms_cart_limit', ['count' => \App\Services\MultiStoreCart::settings()['maxStores']])
+                    : trans('lang.ms_cart_other_service'),
+            ]);
+            exit;
+        }
+        if ($msDecision === 'replace' || empty(\App\Services\MultiStoreCart::storeIds($cart))) {
             $cart['item'] = array();
+            unset($cart['stores'], $cart['storeDelivery'], $cart['msMath']);
+            $cart['section_id'] = (string)($_COOKIE['section_id'] ?? '');
             Session::put('cart', $cart);
             Session::save();
         }
@@ -81,6 +93,7 @@ class ProductController extends Controller
         );
         $cart['delivery_option'] = Session::get('takeawayOption') === "true" ? "takeaway" : ($cart['delivery_option'] ?? "delivery");
         $cart['tip_amount'] = 0;
+        \App\Services\MultiStoreCart::rememberStore($cart, $vendor_id, $req, $_COOKIE);   // #115
 
         /* A WHOLESALE-ONLY PRODUCT IS HIDDEN from a customer without an
          * approved business account, so one arriving here is a stale page or a
@@ -302,6 +315,11 @@ class ProductController extends Controller
         }
 
         $cart['tax_amount'] = $totalTax;
+
+        /* #115: several stores: the taxes on the whole cart with the discounts split by store */
+        if (\App\Services\MultiStoreCart::active($cart)) {
+            $cart = $this->calculateTax($cart) ?: $cart;
+        }
 
         // Save cart to session
         Session::put('cart', $cart);
@@ -991,6 +1009,7 @@ class ProductController extends Controller
             $cart['coupon']['coupon_id'] = $request->coupon_id;
             $cart['coupon']['discount'] = $request->discount;
             $cart['coupon']['discountType'] = $request->discountType;
+            $cart['coupon']['vendorID'] = preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string)$request->coupon_vendor_id) ? (string)$request->coupon_vendor_id : '';   // #115
             
             $cart = $this->calculateTax($cart);
             Session::put('cart', $cart);
@@ -1103,8 +1122,18 @@ class ProductController extends Controller
     {
         if ($request->id && $request->vendor_id) {
             $cart = Session::get('cart');
+            $msWasMulti = \App\Services\MultiStoreCart::active((array)$cart);   // #115
             if (isset($cart['item'][$request->vendor_id][$request->id])) {
                 unset($cart['item'][$request->vendor_id][$request->id]);
+            }
+            /* #115: a store with no product left is dropped; a cart that had several stores is priced again */
+            if ($msWasMulti) {
+                \App\Services\MultiStoreCart::forgetEmptyStores($cart);
+                \App\Services\MultiStoreCart::restoreSingle($cart);
+                if (\App\Services\MultiStoreCart::storeIds($cart)) {
+                    $this->recalculateCartDeliveryCharge($cart);
+                    $cart = $this->calculateTax($cart) ?: $cart;
+                }
             }
             Session::put('cart', $cart);
             Session::save();
@@ -1176,6 +1205,16 @@ class ProductController extends Controller
         foreach ($cart['item'][$vendor_id] as $item) {
             $itemSubtotal += \App\Support\OrderLineAddons::cartLineTotal($item);
         }
+        /* #115: several stores: the whole cart, and the discounts split by store (MultiStoreCart::summary). */
+        $multiStore = \App\Services\MultiStoreCart::active($cart) ? \App\Services\MultiStoreCart::summary($cart) : null;
+        if ($multiStore) {
+            $itemSubtotal = 0;
+            foreach ($cart['item'] as $msItems) {
+                foreach ((array)$msItems as $item) {
+                    $itemSubtotal += \App\Support\OrderLineAddons::cartLineTotal($item);
+                }
+            }
+        }
         
         // Calculate discount (coupon + special offer)
         $discount_amount = 0;
@@ -1198,6 +1237,9 @@ class ProductController extends Controller
         }
 
         $totalDiscount = $discount_amount + $specialOfferDiscount;
+        if ($multiStore) {   // #115
+            $totalDiscount = $multiStore['totals']['couponDiscount'] + $multiStore['totals']['specialDiscount'];
+        }
 
         $totalTax = 0;
 
@@ -1275,6 +1317,12 @@ class ProductController extends Controller
 
     public function recalculateCartDeliveryCharge(&$cart)
     {
+        /* #115: a cart with several stores: each store's charge with its own rules and position, then added. */
+        if (\App\Services\MultiStoreCart::active($cart)) {
+            \App\Services\MultiStoreCart::applyDelivery($cart, $_COOKIE,
+                Session::get('takeawayOption') === "true" || ($cart['delivery_option'] ?? '') === 'takeaway');
+            return;
+        }
         /* Point 103: set again below only when traffic pricing applies. */
         unset($cart['deliveryTrafficPricing']);
 

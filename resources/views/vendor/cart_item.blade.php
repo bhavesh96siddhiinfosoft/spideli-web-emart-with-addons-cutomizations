@@ -12,6 +12,25 @@
 <?php 
 
 if(@$cart['item']){  ?>
+    <?php
+    /* #115: a cart with several stores (MultiStoreCart): each store's delivery, coupon share, offer and tip share */
+    $ms = \App\Services\MultiStoreCart::active($cart) ? \App\Services\MultiStoreCart::summary($cart) : null;
+    $msMulti = $ms && $ms['count'] > 1;
+    if ($ms) {
+        if (!empty($cart['coupon']['discountType'])) {
+            $cart['coupon']['discountType'] = 'Fix Price';
+            $cart['coupon']['discount'] = $ms['totals']['couponDiscount'];
+        }
+        $cart['specialOfferDiscount'] = $ms['totals']['specialDiscount'];
+        $cart['specialOfferType'] = 'amount';
+        $cart['specialOfferDiscountVal'] = $ms['totals']['specialDiscount'];
+    }
+    ?>
+    <?php if($msMulti){ ?>
+    <div class="alert alert-info mx-3 mt-2 mb-0 small ms-cart-notice">
+        <i class="feather-shopping-bag"></i> {{ trans('lang.ms_cart_notice', ['count' => $ms['count'] ?? 0]) }}
+    </div>
+    <?php } ?>
 
     <?php
     $item_count = 0;
@@ -38,13 +57,19 @@ foreach ($cart['item'] as $key => $value_vendor) {
         }
         ?>
 
-<div class="bg-white p-3 sidebar-item-list">
+<div class="bg-white p-3 sidebar-item-list ms-store-block" data-store-id="<?php echo e($key); ?>">
 
     <?php if(count($value_vendor) > 0){ ?>
 
+    <?php if($msMulti){ ?>
+    <h6 class="pb-2 ms-store-title"><i class="feather-shopping-bag"></i> <?php echo e($ms['stores'][$key]['name'] ?? ''); ?></h6>
+    <?php } else { ?>
     <h6 class="pb-3">{{ trans('lang.item') }}</h6>
+    <?php } ?>
 
+    <?php if($item_count === 1){ ?>
     <input type="hidden" name="main_vendor_id" value="<?php echo @$key; ?>" id="main_vendor_id">
+    <?php } ?>
 
     <?php foreach ($value_vendor as $key1 => $value_item) { ?>
 
@@ -197,7 +222,7 @@ foreach ($cart['item'] as $key => $value_vendor) {
         <div class="d-flex align-items-center count-number-box col-md-5">
             <span class="count-number float-right">
                 <button type="button" data-vendor="<?php echo $key; ?>" data-id="<?php echo $key1; ?>"
-                    data-vendor-id="<?php echo @$cart['vendor']['id']; ?>" <?php if (isset($value_item['variant_info']) && !empty($value_item['variant_info'])) {
+                    data-vendor-id="<?php echo @$key; ?>" <?php if (isset($value_item['variant_info']) && !empty($value_item['variant_info'])) {
                                 $varient_qty = $value_item['variant_info']['variant_qty'];
                                 ?> data-vqty="<?php echo $varient_qty; ?>"
                     data-vqtymsg="{{ trans('lang.invalid_stock_qty') }}" <?php }else{ ?>
@@ -215,7 +240,7 @@ foreach ($cart['item'] as $key => $value_vendor) {
                     data-vqty="<?php echo $value_item['stock_quantity']; ?>" data-vqtymsg="{{ trans('lang.invalid_stock_qty') }}"
                     <?php } ?>
                     class="count-number-input-cart btn-sm right inc btn btn-outline-secondary count_number_right"
-                    data-vendor-id="<?php echo @$cart['vendor']['id']; ?>">
+                    data-vendor-id="<?php echo @$key; ?>">
                     <i class="feather-plus"></i>
                 </button></span>
             <p class="text-gray mb-0 float-right ml-3 text-muted small">
@@ -234,7 +259,7 @@ foreach ($cart['item'] as $key => $value_vendor) {
             </p>
         </div>
 
-        <div class="close remove_item col-md-1" data-vendor="<?php echo $key; ?>" data-vendor-id="<?php echo @$cart['vendor']['id']; ?>" data-id="<?php echo $key1; ?>"><i class="fa fa-times"></i></div>
+        <div class="close remove_item col-md-1" data-vendor="<?php echo $key; ?>" data-vendor-id="<?php echo @$key; ?>" data-id="<?php echo $key1; ?>"><i class="fa fa-times"></i></div>
 
         <?php if ($cartAddonsBlock !== '') { ?>
         <div class="col-12 cart-addons-col"><?php echo $cartAddonsBlock; ?></div>
@@ -247,6 +272,8 @@ foreach ($cart['item'] as $key => $value_vendor) {
     <?php } ?>
 
     <?php } ?>
+
+</div>
 
     <?php } ?>
 
@@ -274,8 +301,6 @@ foreach ($cart['item'] as $key => $value_vendor) {
     .cart-line-addons .cart-addon-step:disabled { opacity: .5; cursor: default; }
     .cart-line-addons .cart-addon-count { min-width: 24px; text-align: center; font-weight: 600; color: #ff683a; padding: 0 2px; }
 </style>
-
-</div>
 
 <?php if($item_count > 0){ ?>
 
@@ -530,6 +555,24 @@ foreach ($cart['item'] as $key => $value_vendor) {
         
         <hr>
         
+        <?php if($msMulti){ ?>
+        {{-- #115: each store's delivery (its own distance and rules), then the total --}}
+        <p class="mb-1">
+            {{ trans('lang.deliveryCharge') }}
+            <span class="float-right text-dark">{{ formatCurrency($cart['deliverycharge'] ?? 0, $cart['currencyData'] ?? []) }}</span>
+        </p>
+        <?php foreach($ms['stores'] as $msRow){ ?>
+        <p class="mb-1 small text-muted pl-2 ms-store-delivery" data-store-id="<?php echo e($msRow['vendorId']); ?>">
+            <?php echo e($msRow['name']); ?>
+            <?php if(!$msRow['isSelfDelivery'] && $msRow['km'] > 0){ ?>(<?php echo number_format($msRow['km'], 2) . ' ' . e($msRow['distanceType']); ?>)<?php } ?>
+            <span class="float-right">
+                <?php if($msRow['isSelfDelivery']){ ?><span class="text-success">{{ trans('lang.free_delivery') }}</span><?php } else { ?>{{ formatCurrency($msRow['deliveryCharge'], $cart['currencyData'] ?? []) }}<?php } ?>
+            </span>
+        </p>
+        @include('partials.traffic_pricing_note', ['trafficPricing' => $msRow['trafficPricing'] ?? null])
+        <?php } ?>
+        <?php $total = $total + (float)($cart['deliverycharge'] ?? 0); ?>
+        <?php } else { ?>
         <p class="mb-2">
             {{ trans('lang.deliveryCharge') }} <span class="float-right text-dark"><?php if (@$cart['isSelfDelivery'] === false || @$cart['isSelfDelivery'] === 'false'){ ?><span
                     class="currency-symbol-left"></span><?php }?>
@@ -559,6 +602,7 @@ foreach ($cart['item'] as $key => $value_vendor) {
         @if($item_count && $total_price && @$cart['deliverycharge'])
             @include('partials.traffic_pricing_note', ['trafficPricing' => $cart['deliveryTrafficPricing'] ?? null])
         @endif
+        <?php } ?>
 
         
         @if(!empty($tip_amount))
@@ -672,6 +716,10 @@ foreach ($cart['item'] as $key => $value_vendor) {
             
         @endif
 
+        <?php if($msMulti){ ?>
+        <input type="hidden" id="ms_split" value="<?php echo e(json_encode($ms)); ?>">
+        <?php } ?>
+        <input type="hidden" id="ms_store_ids" value="<?php echo e(json_encode(\App\Services\MultiStoreCart::storeIds($cart))); ?>">
         <input type="hidden" value="<?php echo @$cart['deliverycharge']; ?>" id="deliveryCharge">
         <input type="hidden" value="" id="deliveryChargeMain">
         <input type="hidden" value="<?php echo @$cart['distanceType']; ?>" id="distanceType">

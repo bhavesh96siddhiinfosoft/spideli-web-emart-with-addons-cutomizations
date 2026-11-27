@@ -1296,4 +1296,9 @@ return [
     'provider_sub_mine_intro' => 'Plans you bought from service providers.',
     'provider_sub_active' => 'Active',
     'provider_sub_until' => 'Until',
+    // #115 multi-store cart
+    'ms_cart_limit' => "Your cart already has products from :count stores, the most allowed. Finish this order or remove a store's products first.",
+    'ms_cart_other_service' => 'Your cart has products of another service. Finish that order first, or empty the cart.',
+    'ms_cart_notice' => 'Your cart has products from :count different stores. Each store prepares and delivers its own order; you pay once.',
+    'ms_order_failed' => 'Your orders could not be placed. Please contact support before trying again.',
 ];

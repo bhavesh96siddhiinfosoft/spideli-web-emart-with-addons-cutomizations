@@ -62,6 +62,16 @@ class CheckoutController extends Controller
         foreach ($cart['item'][$vendor_id] as $item) {
             $itemSubtotal += \App\Support\OrderLineAddons::cartLineTotal($item);
         }
+        /* #115: several stores: the whole cart, and the discounts split by store (MultiStoreCart::summary). */
+        $multiStore = \App\Services\MultiStoreCart::active($cart) ? \App\Services\MultiStoreCart::summary($cart) : null;
+        if ($multiStore) {
+            $itemSubtotal = 0;
+            foreach ($cart['item'] as $msItems) {
+                foreach ((array)$msItems as $item) {
+                    $itemSubtotal += \App\Support\OrderLineAddons::cartLineTotal($item);
+                }
+            }
+        }
         
         // Calculate discount (coupon + special offer)
         $discount_amount = 0;
@@ -84,6 +94,9 @@ class CheckoutController extends Controller
         }
 
         $totalDiscount = $discount_amount + $specialOfferDiscount;
+        if ($multiStore) {   // #115
+            $totalDiscount = $multiStore['totals']['couponDiscount'] + $multiStore['totals']['specialDiscount'];
+        }
 
         $totalTax = 0;
 
@@ -949,6 +962,12 @@ class CheckoutController extends Controller
 
     public function recalculateCartDeliveryCharge(&$cart)
     {
+        /* #115: a cart with several stores: each store's charge with its own rules and position, then added. */
+        if (\App\Services\MultiStoreCart::active($cart)) {
+            \App\Services\MultiStoreCart::applyDelivery($cart, $_COOKIE,
+                Session::get('takeawayOption') === "true" || ($cart['delivery_option'] ?? '') === 'takeaway');
+            return;
+        }
         /* Point 103: set again below only when traffic pricing applies. */
         unset($cart['deliveryTrafficPricing']);
 
