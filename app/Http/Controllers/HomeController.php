@@ -79,6 +79,10 @@ class HomeController extends Controller
             return redirect()->route('set-location');
         }
 
+        if ($serviceType === 'Event Service') {   // F5: its events, from the server
+            return app(EventShopController::class)->home(request());
+        }
+
         if (!isset(self::HOME_VIEWS[$serviceType])) {
             return view('home_page.coming_soon_home');
         }

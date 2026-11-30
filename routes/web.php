@@ -146,6 +146,14 @@ Route::get('finance/topup/{id}', [FinanceTopupController::class, 'start'])->wher
 Route::get('finance/topup/{id}/done', [FinanceTopupController::class, 'done'])->where('id', '[A-Za-z0-9_-]{8,64}')->name('finance.topup.done');
 Route::get('finance/topup/{id}/failed', [FinanceTopupController::class, 'failed'])->where('id', '[A-Za-z0-9_-]{8,64}')->name('finance.topup.failed');
 // #114: a client subscribes to a provider's plan (wallet or the client's gateways), signed in
+// F5: the Event Service - event pages, buying tickets (wallet or the region's gateways), the customer's tickets.
+Route::get('events/{id}', [App\Http\Controllers\EventShopController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('events.show');
+Route::post('events/{id}/buy', [App\Http\Controllers\EventShopController::class, 'buy'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('events.buy');
+Route::get('event-checkout/{id}/done', [App\Http\Controllers\EventShopController::class, 'done'])->where('id', 'evc_[0-9]+_[a-z0-9]{10}')->name('event-checkout.done');
+Route::get('event-checkout/{id}/failed', [App\Http\Controllers\EventShopController::class, 'failed'])->where('id', 'evc_[0-9]+_[a-z0-9]{10}')->name('event-checkout.failed');
+Route::get('my-tickets', [App\Http\Controllers\EventShopController::class, 'myTickets'])->name('my-tickets');
+Route::get('my-tickets/{orderId}', [App\Http\Controllers\EventShopController::class, 'order'])->where('orderId', '[A-Za-z0-9_-]{1,64}')->name('my-tickets.order');
+
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');
 Route::get('provider-subscription/checkout/{id}/done', [App\Http\Controllers\ProviderSubscriptionController::class, 'done'])->where('id', 'psc_[0-9]+_[a-z0-9]{10}')->name('provider-subscription.done');

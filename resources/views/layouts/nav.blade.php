@@ -32,6 +32,10 @@
             @elseif(@$_COOKIE['service_type'] == "On Demand Service")
                 <li><a href="{{route('my-bookings')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_booking')}}</a>
                 </li>
+            @elseif(@$_COOKIE['service_type'] == "Event Service")
+                {{-- F5 --}}
+                <li><a href="{{route('my-tickets')}}"><i class="fa fa-ticket mr-2"></i> {{trans('lang.event_my_tickets')}}</a>
+                </li>
             @else
                 <li><a href="{{route('my_order')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}</a>
                 </li>
