@@ -39,8 +39,16 @@ class EventShopController extends Controller
         }
         $category = (string)$request->query('category', '');
         $q = trim((string)$request->query('q', ''));
-        $list = array_filter($events, function ($e) use ($category, $q) {
+        $only = in_array($request->query('list'), ['featured', 'week'], true) ? $request->query('list') : '';   // "See All" of a section
+        $weekEnd = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('+7 days');
+        $thisWeek = function ($e) use ($weekEnd) {
+            return ($e['startAt'] ?? null) instanceof \DateTimeInterface && $e['startAt'] <= $weekEnd;
+        };
+        $list = array_filter($events, function ($e) use ($category, $q, $only, $thisWeek) {
             if ($category !== '' && ($e['categoryId'] ?? '') !== $category) {
+                return false;
+            }
+            if (($only === 'featured' && empty($e['isFeatured'])) || ($only === 'week' && !$thisWeek($e))) {
                 return false;
             }
             return $q === '' || mb_stripos(($e['title'] ?? '') . ' ' . ($e['venueName'] ?? '') . ' ' . ($e['categoryName'] ?? ''), $q) !== false;
@@ -48,6 +56,8 @@ class EventShopController extends Controller
         return view('home_page.event_home', [
             'events' => $list,
             'featured' => array_filter($events, function ($e) { return !empty($e['isFeatured']); }),
+            'week' => array_filter($events, $thisWeek),
+            'only' => $only,
             'categories' => $categories,
             'banners' => $banners,
             'category' => $category,
