@@ -31,6 +31,12 @@ class ApiController extends Controller
             ], 400);
         }
     
+        /* F30: without a sign-in, only what is left of an account already deleted is removed (the panels delete the profile
+         * first). It used to remove anybody's login from their id alone. */
+        if (!$this->accountIsGone((string)$request->input('uuid'))) {
+            return response()->json(['status' => 'error', 'message' => 'This account still exists: sign in to delete it.'], 403);
+        }
+
         DB::beginTransaction();
     
         try {
@@ -105,5 +111,26 @@ class ApiController extends Controller
         });
 
         return response()->json(['status' => 'okay', 'message' => 'Account deleted.'], 200);
+    }
+
+    /** F30: true only when Firestore says there is no such user and no such worker (404). Any doubt = false. */
+    private function accountIsGone($uid)
+    {
+        if (!preg_match('/^[A-Za-z0-9_\-:.]{6,128}$/', $uid)) {
+            return false;
+        }
+        $base = 'https://firestore.googleapis.com/v1/projects/' . env('FIREBASE_PROJECT_ID') . '/databases/' . env('FIREBASE_PROJECT_DB', '(default)') . '/documents/';
+        try {
+            foreach (['users/', 'providers_workers/'] as $collection) {
+                $r = \Illuminate\Support\Facades\Http::timeout(10)->get($base . $collection . rawurlencode($uid));
+                if ($r->status() !== 404 || $r->json('error.status') !== 'NOT_FOUND') {
+                    return false;
+                }
+            }
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+            return false;
+        }
     }
 }
