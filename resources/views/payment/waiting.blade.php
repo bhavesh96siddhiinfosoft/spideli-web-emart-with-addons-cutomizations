@@ -5,7 +5,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="refresh" content="5;url={{ $retryUrl }}">
+    <noscript><meta http-equiv="refresh" content="5;url={{ $retryUrl }}"></noscript>
     <title>{{ trans('lang.mycoolpay_waiting_title') }}</title>
     <style>
         body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f5f6f8;
@@ -23,7 +23,9 @@
         <div class="spin"></div>
         <h1>{{ trans('lang.mycoolpay_waiting_title') }}</h1>
         <p>{{ $text ?? trans('lang.mycoolpay_waiting_text') }}</p>
+        <p id="wait_msg" style="display:none;color:#b3261e;font-weight:600"></p>
         <a href="{{ $retryUrl }}">{{ trans('lang.mycoolpay_check_now') }}</a>
     </div>
+@include('payment._wait_js')
 </body>
 </html>

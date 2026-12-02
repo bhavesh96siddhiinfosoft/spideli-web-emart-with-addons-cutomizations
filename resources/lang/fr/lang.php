@@ -1380,4 +1380,15 @@ return [
     'event_ticket_kind' => 'Type de billet',
     'event_ticket_number' => 'Numéro du billet',
     'event_valid_n' => ':n billets valides sur :total',
+    // F27: lost connection
+    'net_ok' => 'OK',
+    'net_offline' => 'Pas de connexion internet.',
+    'net_back' => 'La connexion est rétablie.',
+    'net_offline_title' => 'Pas de connexion',
+    'net_nothing_sent' => 'Vous êtes hors ligne : rien n\'a été envoyé et rien n\'a été débité. Vérifiez votre connexion, puis réessayez.',
+    'net_unknown_title' => 'Non confirmé',
+    'net_retry' => 'La demande n\'a pas pu aboutir. Vérifiez votre connexion, puis réessayez.',
+    'net_wait_lost' => 'La connexion est perdue. Nous vérifierons votre paiement dès qu\'elle sera rétablie. Ne payez pas une nouvelle fois.',
+    'net_wait_long' => 'Votre paiement n\'est pas encore confirmé. Vous pouvez vérifier maintenant, ou consulter vos commandes plus tard. Ne payez pas une nouvelle fois avant d\'avoir vérifié.',
+    'net_unknown' => 'Nous n\'avons pas pu confirmer le résultat. L\'opération a peut-être abouti. Vérifiez vos commandes ou votre portefeuille avant de réessayer.',
 ];

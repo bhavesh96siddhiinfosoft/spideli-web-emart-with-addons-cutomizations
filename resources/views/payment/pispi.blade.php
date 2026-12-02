@@ -57,21 +57,36 @@
     var T = {!! json_encode([
         'invalid' => trans('lang.pispi_alias_invalid'),
         'network' => trans('lang.pispi_network'),
+        'lost' => trans('lang.net_wait_lost'),
+        'notSure' => trans('lang.net_unknown'),
         'expired' => trans('lang.pispi_expired'),
         'sentTo' => trans('lang.pispi_sent_to'),
     ]) !!};
     var csrf = document.querySelector('meta[name="csrf-token"]').content;
     var ask = document.getElementById('ask'), wait = document.getElementById('wait'), msg = document.getElementById('msg');
     var send = document.getElementById('send'), alias = document.getElementById('alias');
-    var timer = null, failures = 0;
+    var timer = null, failures = 0, spin = wait.querySelector('.spin');
+    /* F27: a request without an answer ends after 30 seconds */
+    function call(url, options) {
+        var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) { c.abort(); } }, window.SPIDELI_PISPI_TIMEOUT || 30000);
+        if (c) { options.signal = c.signal; }
+        return fetch(url, options).then(function (r) {
+            if (r.status === 429 || r.status >= 500) { throw new Error('server ' + r.status); }
+            return r.json();
+        }).then(function (d) { clearTimeout(t); return d; }, function (e) { clearTimeout(t); throw e; });
+    }
+    function lost(on) {   // while waiting: say it, stop the spinner, keep checking
+        spin.style.display = on ? 'none' : '';
+        if (on) { show(T.lost, 'err'); } else if (failures > 1) { show('', ''); }
+    }
 
     function show(text, kind) { msg.textContent = text || ''; msg.className = 'msg' + (text ? ' ' + kind : ''); }
     function waiting(on) { ask.style.display = on ? 'none' : ''; wait.style.display = on ? 'block' : 'none'; }
 
     function check() {
-        fetch({!! json_encode(route('pispi.status')) !!}, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
-            .then(function (r) { return r.json(); })
+        call({!! json_encode(route('pispi.status')) !!}, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
             .then(function (d) {
+                lost(false);
                 failures = 0;
                 if (d.statut === 'IRREVOCABLE' && d.redirect) { window.location.href = d.redirect; return; }
                 if (d.statut === 'REJETE' || d.statut === 'NONE') {
@@ -80,24 +95,25 @@
                 if (d.expired) { waiting(false); send.disabled = false; show(T.expired, 'err'); return; }
                 timer = setTimeout(check, 3000);
             })
-            .catch(function () { failures++; timer = setTimeout(check, failures > 5 ? 8000 : 3000); });
+            .catch(function () { failures++; if (failures > 1) { lost(true); } timer = setTimeout(check, failures > 5 ? 8000 : 3000); });
     }
 
     ask.addEventListener('submit', function (e) {
         e.preventDefault();
         var a = alias.value.trim();
         if (!ALIAS.test(a)) { show(T.invalid, 'err'); return; }
+        if (navigator.onLine === false) { show(T.network, 'err'); return; }
         send.disabled = true; show('', '');
-        fetch({!! json_encode(route('pispi.request')) !!}, {
+        call({!! json_encode(route('pispi.request')) !!}, {
             method: 'POST', credentials: 'same-origin',
             headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf},
             body: JSON.stringify({alias: a})
-        }).then(function (r) { return r.json(); }).then(function (d) {
+        }).then(function (d) {
             if (!d.ok) { send.disabled = false; show(d.message, 'err'); return; }
             if (d.payeurNom) { show(T.sentTo.replace(':name', d.payeurNom), 'info'); }
             waiting(true);
             timer = setTimeout(check, 3000);
-        }).catch(function () { send.disabled = false; show(T.network, 'err'); });
+        }).catch(function () { send.disabled = false; show(T.notSure, 'err'); });
     });
 
     @if ($waiting)

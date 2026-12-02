@@ -6,6 +6,7 @@
     <meta name="description" content="<?php echo env('APP_NAME'); ?>">
     <meta name="author" content="<?php echo env('APP_NAME'); ?>">
     <meta name="csrf-token" content="{{ csrf_token() }}"/>
+    @include('layouts.network')
     
     <link rel="icon" type="image/png" href="{{asset('img/spideli-circle.png')}}">
     <title><?php echo env('APP_NAME'); ?> - Online Item Ordering System</title>
