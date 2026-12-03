@@ -238,6 +238,7 @@
                 $('.resturant-img').attr('src', restaurantImage);
                 if (orderDetails.vendor.title) {
                     $('.restaurant-title').html('<a href="' + view_vendor_details + '" class="row redirecttopage" id="resturant-view">' + orderDetails.vendor.title + '</a>');
+                    spideliMarkAccount('.restaurant-title > a', orderDetails.vendorID, 'vendors', true);   // F33
                 }
                 if (orderDetails.vendor.phonenumber) {
                     $('#restaurant_phone').text(orderDetails.vendor.phonenumber);

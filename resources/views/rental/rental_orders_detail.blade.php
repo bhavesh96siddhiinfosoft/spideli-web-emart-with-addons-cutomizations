@@ -844,8 +844,10 @@
             var rating = 0;
             if(order.hasOwnProperty('driver') || order.driverId != null){
                 $('.driver_name').html(order.driver.firstName);
+                spideliMarkAccount('.driver_name', order.driverId || order.driver.id, 'users', true);   // F33
                 var driverRatings = database.collection('users').where("id", "==", order.driverId);
                 driverRatings.get().then(async function (driverSnapshot) {
+                    if (driverSnapshot.empty) { return; }   // the driver's account was deleted
                     var driver = driverSnapshot.docs[0].data();
                     var reviewsSum = parseFloat(driver.reviewsSum) || 0;
                     var reviewsCount = parseInt(driver.reviewsCount) || 0;

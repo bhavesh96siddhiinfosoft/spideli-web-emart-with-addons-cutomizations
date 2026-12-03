@@ -1426,4 +1426,6 @@ return [
     'del_has_drivers' => 'L\'entreprise a encore des chauffeurs : supprimez-les d\'abord.',
     'del_has_workers' => 'Il reste des travailleurs : supprimez-les d\'abord.',
     'del_has_staff' => 'Le magasin a encore des employés ou des livreurs : supprimez-les d\'abord.',
+    'not_verified' => 'Non vérifié',
+    'deleted_account' => 'Compte supprimé',
 ];

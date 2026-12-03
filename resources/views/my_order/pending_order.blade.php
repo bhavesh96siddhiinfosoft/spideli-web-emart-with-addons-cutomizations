@@ -618,6 +618,7 @@
                 $('.resturant-img').attr('src', vendorImage);
                 if (orderDetails.vendor.title) {
                     $('.vendor-title').html('<a class="row redirecttopage check_vendor_' + orderDetails.vendorID + '" id="resturant-view">' + orderDetails.vendor.title + '</a>');
+                    spideliMarkAccount('.vendor-title > a', orderDetails.vendorID, 'vendors', true);   // F33
                 }
                 if (orderDetails.vendor.phonenumber) {
                     $('#vendor_phone').text(orderDetails.vendor.phonenumber);
@@ -638,6 +639,7 @@
                     $('.driver-img').attr('src', driverImage);
                     if (name) {
                         $('.driver-name-title').html(name);
+                        spideliMarkAccount('.driver-name-title', orderDetails.driver.id || orderDetails.driverID, 'users', true);   // F33
                     }
                     if (orderDetails.driver.phoneNumber) {
                         $('#driver_phone').text(orderDetails.driver.phoneNumber);

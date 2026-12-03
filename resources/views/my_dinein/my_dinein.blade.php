@@ -168,7 +168,7 @@
 
                         <div>
                             <p class="mb-0 font-weight-bold">
-                                <a href="${view_vendor_details}" class="text-dark">
+                                <a href="${view_vendor_details}" class="text-dark" data-spideli-account="vendors/${val.vendorID}">
                                     ${val.vendor.title}
                                 </a>
                             </p>
@@ -289,7 +289,7 @@
                         </div>
                         <div>
                             <p class="mb-0 font-weight-bold">
-                                <a href="${view_vendor_details}" class="text-dark">
+                                <a href="${view_vendor_details}" class="text-dark" data-spideli-account="vendors/${val.vendorID}">
                                     ${val.vendor.title}
                                 </a>
                             </p>
@@ -391,7 +391,7 @@
                             </div>
                             <div>
                                 <p class="mb-0 font-weight-bold">
-                                    <a href="${view_vendor_details}" class="text-dark">
+                                    <a href="${view_vendor_details}" class="text-dark" data-spideli-account="vendors/${val.vendorID}">
                                         ${val.vendor.title}
                                     </a>
                                 </p>

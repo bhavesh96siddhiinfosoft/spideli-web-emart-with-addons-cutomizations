@@ -1443,4 +1443,6 @@ return [
     'del_has_drivers' => 'The company still has drivers: delete them first.',
     'del_has_workers' => 'There are still workers: delete them first.',
     'del_has_staff' => 'The store still has employees or delivery men: delete them first.',
+    'not_verified' => 'Not verified',
+    'deleted_account' => 'Deleted account',
 ];

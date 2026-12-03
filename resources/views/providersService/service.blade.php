@@ -299,7 +299,7 @@
                     reviewhtml = reviewhtml + '<a href="javascript:void(0);"><img alt="#" src="' + placeholderImageSrc + '" class="mr-3 rounded-pill"></a>';
                 }
             }
-            reviewhtml = reviewhtml + '<div class="media-body d-flex"><div class="reviews-members-header"><h6 class="mb-0"><a class="text-dark" href="javascript:void(0);">' + val.uname + '</a></h6><div class="star-rating"><div class="d-inline-block" style="font-size: 14px;">';
+            reviewhtml = reviewhtml + '<div class="media-body d-flex"><div class="reviews-members-header"><h6 class="mb-0"><a class="text-dark" href="javascript:void(0);" data-spideli-account="users/' + encodeURIComponent(val.CustomerId || '') + '">' + val.uname + '</a></h6><div class="star-rating"><div class="d-inline-block" style="font-size: 14px;">';
             if (rating > 1) {
                 reviewhtml = reviewhtml + '<i class="feather-star text-warning"></i>';
             } else {
@@ -432,6 +432,7 @@
             url = url.replace(':id', serviceData.author);
             $(".provider_url").attr("href", url);
             $(".provider_name").html('<a href="' + url + '">' + serviceData.authorName + '</a>');
+            spideliMarkAccount('.provider_name', serviceData.author);   // F33
             var view_product_details = "{{ route('service', ':id')}}";
             view_product_details = view_product_details.replace(':id', serviceData.id);
             html = html + '<div class="col-md-6 rent-cardet-left">';

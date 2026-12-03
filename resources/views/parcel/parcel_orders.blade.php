@@ -675,7 +675,7 @@
                     html = html + '<div class="media">';
                     html = html + '<img alt="#" src="' + driverProfile + '" onerror="this.onerror=null;this.src=\'' + place_holder_image + '\'" class=" img-circle img-size-32 mr-2" style="width:60px;height:60px">';
                     html = html + '<div class="media-body d-flex"><div class="reviews-members-header">';
-                    html = html + '<h6 class="mb-0">' + driverName + '</h6>';
+                    html = html + '<h6 class="mb-0"><span data-spideli-account="users/' + driverId + '">' + driverName + '</span></h6>';
                     html = html + '<div class="star-rating"><div class="d-inline-block" style="font-size: 14px;">';
                     html = html + ' <ul class="rating driverRating_' + driverId + '" data-rating="0" >';
                     html = html + '<li class="rating__item"></li>';
@@ -729,7 +729,7 @@
                 html = html + '</div>';
                 if(val.driverId && val.driver){
                     let driverDetail = '';
-                    driverDetail += '<div class="name">Name: '+val.driver.firstName+' '+val.driver.lastName+'</div>';
+                    driverDetail += '<div class="name">Name: <span data-spideli-account="users/'+val.driver.id+'">'+val.driver.firstName+' '+val.driver.lastName+'</span></div>';
                     driverDetail += '<div class="email">Email: '+val.driver.email+'</div>';
                     html = html + '<div class="row mt-3">';
                         html = html + '<div class="col-md-12 parcel_payment-box"><span class="label">Driver Details</span>'+driverDetail+'</div>'; 
@@ -926,7 +926,7 @@
                 html = html + '</div>';
                 if(val.driverId && val.driver){
                     let driverDetail = '';
-                    driverDetail += '<div class="name">Name: '+val.driver.firstName+' '+val.driver.lastName+'</div>';
+                    driverDetail += '<div class="name">Name: <span data-spideli-account="users/'+val.driver.id+'">'+val.driver.firstName+' '+val.driver.lastName+'</span></div>';
                     driverDetail += '<div class="email">Email: '+val.driver.email+'</div>';
                     html = html + '<div class="row mt-3">';
                         html = html + '<div class="col-md-12 parcel_payment-box"><span class="label">Driver Details</span>'+driverDetail+'</div>'; 
@@ -1106,7 +1106,7 @@
                 html = html + '</div>';
                 if(val.driverId && val.driver){
                     let driverDetail = '';
-                    driverDetail += '<div class="name">Name: '+val.driver.firstName+' '+val.driver.lastName+'</div>';
+                    driverDetail += '<div class="name">Name: <span data-spideli-account="users/'+val.driver.id+'">'+val.driver.firstName+' '+val.driver.lastName+'</span></div>';
                     driverDetail += '<div class="email">Email: '+val.driver.email+'</div>';
                     html = html + '<div class="row mt-3">';
                         html = html + '<div class="col-md-12 parcel_payment-box"><span class="label">Driver Details</span>'+driverDetail+'</div>'; 

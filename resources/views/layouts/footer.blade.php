@@ -6023,7 +6023,8 @@
             return out.join(', ');
         }
 
-        /* Point #111: green "Verified" badge helpers (inline SVG, #0FBF00).
+        /* F33: the same helper returns a grey badge for an account that is not verified.
+         * Point #111: green "Verified" badge helpers (inline SVG, #0FBF00).
          * - Customer: Finance KYC approved (kycStatus === 'approved' or non-empty kycLevel !== 'none').
          * - Store / Provider: isDocumentVerify === true. */
         function spideliCustomerKycVerified(user) {
@@ -6038,14 +6039,20 @@
         }
 
         function spideliVerifiedBadge(isVerified, title) {
-            if (!isVerified) {
-                return '';
-            }
-            var label = title || "{{ trans('lang.verified') }}";
+            var label = isVerified ? (title || "{{ trans('lang.verified') }}") : "{{ trans('lang.not_verified') }}";
             var safe = String(label).replace(/"/g, '&quot;');
-            return ' <span class="spideli-verified-badge" title="' + safe + '" aria-label="' + safe + '" style="display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;">'
-                + '<svg width="16" height="16" viewBox="0 0 24 24" fill="#0FBF00" aria-hidden="true">'
+            return ' <span class="' + (isVerified ? 'spideli-verified-badge' : 'spideli-unverified-badge') + '" title="' + safe + '" aria-label="' + safe + '" style="display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;">'
+                + '<svg width="16" height="16" viewBox="0 0 24 24" fill="' + (isVerified ? '#0FBF00' : '#9E9E9E') + '" aria-hidden="true">'
                 + '<path d="M23 12l-2.44-2.78.34-3.68-3.61-.82-1.89-3.18L12 3 8.6 1.54 6.71 4.72l-3.61.81.34 3.68L1 12l2.44 2.78-.34 3.69 3.61.82 1.89 3.18L12 21l3.4 1.46 1.89-3.18 3.61-.82-.34-3.68L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z"/>'
                 + '</svg></span>';
         }
 </script>
+<script>
+    /* F33: the black badge of a deleted account (names marked with spideliMarkAccount / data-spideli-account). */
+    window.SPIDELI_ACCOUNTS = {
+        pages: [],
+        deleted: {!! json_encode(trans('lang.deleted_account')) !!},
+        badge: ' <span class="spideli-deleted-badge" role="img" title="{title}" aria-label="{title}" style="display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="#000" aria-hidden="true"><path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/></svg></span>'
+    };
+</script>
+<script src="{{ asset('js/spideli-accounts.js') }}?v={{ @filemtime(public_path('js/spideli-accounts.js')) }}"></script>

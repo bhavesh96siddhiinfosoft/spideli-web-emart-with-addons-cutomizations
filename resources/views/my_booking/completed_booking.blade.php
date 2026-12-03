@@ -560,11 +560,13 @@
                     }
                     if (orderDetails.provider.authorName) {
                         $('.provider-title').html('<a href="' + view_provider_detail + '" class="row redirecttopage" id="resturant-view">' + orderDetails.provider.authorName + '</a>');
+                        spideliMarkAccount('.provider-title > a', orderDetails.provider.author, 'users', true);   // F33
                     }
                 } else {
                     $('.provider-img').attr('src', place_image);
                     if (orderDetails.provider.authorName) {
                         $('.provider-title').html(orderDetails.provider.authorName);
+                        spideliMarkAccount('.provider-title', orderDetails.provider.author, 'users', true);   // F33
                     }
                 }
                 var avgRating = 0;
@@ -599,7 +601,8 @@
                         }
                     } else {
                         $('.worker-img').attr('src', place_image);
-                        $('.worker-name').html("{{ trans('lang.unknown/deleted') }}");
+                        $('.worker-name').html("{{ trans('lang.deleted_account') }}");
+                        spideliMarkAccount('.worker-name', orderDetails.workerId, 'providers_workers', true);   // F33
                         $('.worker-rating').html('<span class="badge badge-success" style="font-weight: bold; font-size: 105%;"> <i class="feather-star"></i>' + 0 + '</span>');
                     }
                 }
