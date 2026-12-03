@@ -6,16 +6,16 @@ use Illuminate\Support\Facades\DB;
 use Exception;
 use App\Models\VendorUsers;
 use App\Models\User;
+use App\Services\AccountDeletion;
 use Illuminate\Http\Request;
 
 class ApiController extends Controller
 {
     public function deleteUserFromDb(Request $request) {
 
-        /* Point 84: an app that sends the user's Firebase ID token gets the whole
-         * delete - the sign-in removed (so the email can sign up again), the
-         * customer profile removed (hard delete, as the admin), and the rows below.
-         * Without the header the old behaviour stays, until the app sends it. */
+        /* Point 84: a call with the Firebase ID token gets the whole delete - the
+         * sign-in (so the email can sign up again), the profile (hard delete, as
+         * the admin) and the rows below; since F30 only after the checks. */
         if ($request->bearerToken()) {
             return $this->deleteSignedInUser($request);
         }
@@ -76,30 +76,63 @@ class ApiController extends Controller
         }
     }
 
-    /* The signed-in user deletes their own account. The token says who they
-     * are; a uuid in the body, when sent, must be the same user. */
+    /**
+     * F30: the signed-in user deletes their own account, or an owner (store,
+     * company, provider) one of theirs. The token says who asks. "uuid" = the
+     * account (default: their own); "check" = only say whether it may be
+     * deleted; "lang" = en, fr or ar for the messages.
+     * Answers: 200 okay; 401 sign_in / reauth_required; 403 not allowed;
+     * 409 blocked, with the reasons; 503 / 500 nothing was deleted, try again.
+     */
     private function deleteSignedInUser(Request $request)
     {
-        $accounts = new \App\Services\FirebaseAccounts();
+        $lang = strtolower(substr((string)($request->input('lang') ?: $request->header('Accept-Language')), 0, 2));
+        if (in_array($lang, ['en', 'fr', 'ar'], true)) {
+            app()->setLocale($lang);
+        }
+        $no = function ($status, $code, array $more = []) {
+            return response()->json(['status' => 'error', 'code' => $code, 'message' => trans('lang.del_' . $code)] + $more, $status);
+        };
         try {
-            $uid = $accounts->verifyIdToken($request->bearerToken());
+            $claims = (new \App\Services\FirebaseAccounts())->verifiedClaims($request->bearerToken());
         } catch (Exception $e) {
-            return response()->json(['status' => 'error', 'message' => 'The sign-in could not be checked. Try again.'], 503);
+            return $no(503, 'try_again');
         }
-        if (!$uid) {
-            return response()->json(['status' => 'error', 'message' => 'Sign in again, then delete the account.'], 401);
+        if (!$claims) {
+            return $no(401, 'sign_in');
         }
-        if ($request->filled('uuid') && (string)$request->input('uuid') !== $uid) {
-            return response()->json(['status' => 'error', 'message' => 'You can only delete your own account.'], 403);
+        $caller = (string)$claims['sub'];
+        $uid = $request->filled('uuid') ? (string)$request->input('uuid') : $caller;
+        if (!preg_match(AccountDeletion::UID, $uid)) {
+            return $no(403, 'not_allowed');
         }
-
         try {
-            $accounts->deleteProfile($uid);
-            $accounts->deleteSignIn($uid);
-        } catch (Exception $e) {
+            $profile = AccountDeletion::profile($uid);
+            if ($why = AccountDeletion::refusal($caller, $uid, $profile)) {
+                return $no(403, $why);
+            }
+            if ($blockers = AccountDeletion::blockers($uid, $profile)) {
+                return $no(409, 'blocked', ['blockers' => $blockers]);
+            }
+        } catch (\Throwable $e) {
             report($e);
-            return response()->json(['status' => 'error', 'message' => 'The account could not be deleted. Try again.'], 500);
+            return $no(503, 'try_again');
         }
+        // identity: somebody deleting themself has just signed in
+        $fresh = $caller !== $uid || (int)($claims['auth_time'] ?? 0) >= time() - AccountDeletion::RECENT_SECONDS;
+        if ($request->boolean('check')) {
+            return response()->json(['status' => 'okay', 'allowed' => true, 'reauth' => !$fresh], 200);
+        }
+        if (!$fresh) {
+            return $no(401, 'reauth_required');
+        }
+        try {
+            AccountDeletion::delete($uid, $profile);
+        } catch (\Throwable $e) {
+            report($e);
+            return $no(500, 'try_again');
+        }
+        \Log::info('Account deleted', ['uid' => $uid, 'by' => $caller === $uid ? 'self' : $caller, 'role' => $profile['data']['role'] ?? ($profile['collection'] ?? '-')]);
 
         /* The website's own rows, when this user ever signed in here. */
         DB::transaction(function () use ($uid) {
@@ -110,7 +143,7 @@ class ApiController extends Controller
             }
         });
 
-        return response()->json(['status' => 'okay', 'message' => 'Account deleted.'], 200);
+        return response()->json(['status' => 'okay', 'message' => trans('lang.del_done')], 200);
     }
 
     /** F30: true only when Firestore says there is no such user and no such worker (404). Any doubt = false. */

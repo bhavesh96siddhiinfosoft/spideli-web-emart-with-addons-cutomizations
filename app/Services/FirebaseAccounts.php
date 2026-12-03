@@ -37,6 +37,13 @@ class FirebaseAccounts
     /** Returns the uid, or null when the token is missing, expired or not for this project. */
     public function verifyIdToken($idToken)
     {
+        $claims = $this->verifiedClaims($idToken);
+        return $claims ? $claims['sub'] : null;
+    }
+
+    /** F30: the token's claims (sub = who, auth_time = when they signed in), or null as verifyIdToken(). */
+    public function verifiedClaims($idToken)
+    {
         $idToken = (string)$idToken;
         if (substr_count($idToken, '.') !== 2) {
             return null;
@@ -62,7 +69,7 @@ class FirebaseAccounts
             || (int)($claims['auth_time'] ?? PHP_INT_MAX) > time() + 60) {
             return null;
         }
-        return $claims['sub'];
+        return $claims;
     }
 
     /** true, or 'missing' when there was no sign-in to delete. */
