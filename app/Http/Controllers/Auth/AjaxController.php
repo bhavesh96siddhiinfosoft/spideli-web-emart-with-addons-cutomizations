@@ -31,8 +31,32 @@ class AjaxController extends Controller
         return response()->json($response);
     }
 
+    /**
+     * F39: an account that must confirm its e-mail (users/{uid}.emailVerificationRequired) is let in only with a
+     * Firebase ID token of that account saying the e-mail is verified. Null = let in; otherwise the refusal.
+     * When the profile cannot be read, the person is let in (the login page checked it too).
+     */
+    private function emailGate(Request $request, $uid)
+    {
+        if (!is_string($uid) || $uid === '') {
+            return null;
+        }
+        $accounts = new \App\Services\FirebaseAccounts();
+        if ($accounts->emailVerificationRequired($uid) !== true) {
+            return null;
+        }
+        $claims = $accounts->verifiedClaims((string)$request->input('idToken'));
+        if ($claims && $claims['sub'] === $uid && ($claims['email_verified'] ?? false) === true) {
+            return null;
+        }
+        return ['access' => false, 'reason' => 'email_not_verified'];
+    }
+
     public function setToken(Request $request)
     {
+        if ($refused = $this->emailGate($request, $request->id)) {   // F39
+            return $refused;
+        }
         $userId = $request->userId;
         $uuid = $request->id;
         $password = $request->password;
@@ -130,6 +154,9 @@ class AjaxController extends Controller
 
     public function newRegister(Request $request)
     {
+        if ($refused = $this->emailGate($request, $request->userId)) {   // F39
+            return $refused;
+        }
         $userId = $request->userId;
         $password = $request->password;
         $user = User::create([

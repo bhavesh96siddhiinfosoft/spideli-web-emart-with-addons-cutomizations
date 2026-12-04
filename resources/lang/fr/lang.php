@@ -1429,4 +1429,11 @@ return [
     'del_has_staff' => 'Le magasin a encore des employés ou des livreurs : supprimez-les d\'abord.',
     'not_verified' => 'Non vérifié',
     'deleted_account' => 'Compte supprimé',
+    // F39: e-mail verification at sign-up
+    'ev_signup_sent' => 'Votre compte est créé. Nous avons envoyé un lien à :email : cliquez dessus pour confirmer votre e-mail, puis connectez-vous. Pensez à vérifier vos spams.',
+    'ev_signup_not_sent' => 'Votre compte est créé, mais l\'e-mail de confirmation à :email n\'a pas pu être envoyé. Allez à la connexion et utilisez « Renvoyer l\'e-mail ».',
+    'ev_not_verified' => 'Votre e-mail n\'est pas encore confirmé. Cliquez sur le lien envoyé à :email, puis reconnectez-vous.',
+    'ev_resend' => 'Renvoyer l\'e-mail',
+    'ev_resent' => 'Envoyé à nouveau. Vérifiez votre boîte de réception et vos spams.',
+    'ev_resend_failed' => 'L\'e-mail n\'a pas pu être envoyé. Réessayez dans quelques minutes.',
 ];

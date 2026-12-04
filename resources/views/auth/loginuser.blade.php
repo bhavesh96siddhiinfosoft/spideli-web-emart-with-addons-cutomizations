@@ -133,8 +133,11 @@ foreach ($countries as $keycountry => $valuecountry) {
 <script src="{{ asset('js/crypto-js.js') }}"></script>
 <script src="{{ asset('js/jquery.cookie.js') }}"></script>
 <script src="{{ asset('js/jquery.validate.js') }}"></script>
+<script src="{{ asset('js/spideli-email-verification.js') }}"></script>
 <script type="text/javascript">
     var database = firebase.firestore();
+    // F39: texts for an account whose e-mail is not confirmed yet
+    var EV_TEXTS = {!! json_encode(['notVerified' => trans('lang.ev_not_verified'), 'resend' => trans('lang.ev_resend'), 'resent' => trans('lang.ev_resent'), 'failed' => trans('lang.ev_resend_failed')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
 
     function loginClick() {
           var email = $("#email").val();
@@ -161,8 +164,14 @@ foreach ($countries as $keycountry => $valuecountry) {
                 var live = snapshots.docs.filter(function (d) { return !d.data().isDeleted; });
                 var own = live.find(function (d) { return d.id === result.user.uid; }) || live[0];
                 var userData = own ? own.data() : {};
+                // F39: an account that must confirm its e-mail first
+                if (window.spideliEmailVerification && spideliEmailVerification.blocked(result.user, userData)) {
+                    spideliEmailVerification.show(document.getElementById('password_required_new'), EV_TEXTS, email, password, '{{ app()->getLocale() }}');
+                    return;
+                }
                 if (userData.role == "customer" && userData.active == true) {
                     var userToken = result.user.getIdToken();
+                    var idToken = await result.user.getIdToken().catch(function () { return ''; });   // F39: the server checks it
                     var uid = result.user.uid;
                     var user = userData.id;
                     var firstName = userData.firstName;
@@ -179,7 +188,8 @@ foreach ($countries as $keycountry => $valuecountry) {
                             password: password,
                             firstName: firstName,
                             lastName: lastName,
-                            profilePicture: imageURL
+                            profilePicture: imageURL,
+                            idToken: idToken
                         },
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
@@ -187,6 +197,8 @@ foreach ($countries as $keycountry => $valuecountry) {
                         success: function (data) {
                             if (data.access) {
                                 window.location = "{{url('/')}}";
+                            } else if (data.reason === 'email_not_verified' && window.spideliEmailVerification) {   // F39: refused by the server
+                                spideliEmailVerification.show(document.getElementById('password_required_new'), EV_TEXTS, email, password, '{{ app()->getLocale() }}');
                             }
                         }
                     });

@@ -72,6 +72,28 @@ class FirebaseAccounts
         return $claims;
     }
 
+    /**
+     * F39: must this account confirm its e-mail before signing in? (users/{uid}.emailVerificationRequired, set at the
+     * sign-up when the admin asks for it). true / false, or null when the profile could not be read.
+     */
+    public function emailVerificationRequired($uid)
+    {
+        try {
+            $res = Http::withToken($this->accessToken())->timeout(15)->get(
+                'https://firestore.googleapis.com/v1/projects/' . $this->projectId . '/databases/(default)/documents/users/' . rawurlencode((string)$uid));
+            if ($res->status() === 404) {
+                return false;
+            }
+            if (!$res->successful()) {
+                return null;
+            }
+            return ($res->json('fields.emailVerificationRequired.booleanValue') ?? false) === true;
+        } catch (\Throwable $e) {
+            report($e);
+            return null;
+        }
+    }
+
     /** true, or 'missing' when there was no sign-in to delete. */
     public function deleteSignIn($uid)
     {

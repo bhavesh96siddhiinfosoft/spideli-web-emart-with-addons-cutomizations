@@ -1446,4 +1446,11 @@ return [
     'del_has_staff' => 'The store still has employees or delivery men: delete them first.',
     'not_verified' => 'Not verified',
     'deleted_account' => 'Deleted account',
+    // F39: e-mail verification at sign-up
+    'ev_signup_sent' => 'Your account is created. We sent a link to :email: click it to confirm your e-mail, then sign in. Check your spam folder too.',
+    'ev_signup_not_sent' => 'Your account is created, but the confirmation e-mail to :email could not be sent now. Go to sign in and use "Resend the e-mail".',
+    'ev_not_verified' => 'Your e-mail is not confirmed yet. Click the link we sent to :email, then sign in again.',
+    'ev_resend' => 'Resend the e-mail',
+    'ev_resent' => 'Sent again. Check your inbox and your spam folder.',
+    'ev_resend_failed' => 'The e-mail could not be sent now. Try again in a few minutes.',
 ];

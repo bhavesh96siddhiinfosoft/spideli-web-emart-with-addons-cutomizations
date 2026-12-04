@@ -48,6 +48,8 @@ foreach ($countries as $keycountry => $valuecountry) {
                 <p class="text-50">{{trans('lang.sign_up_to_continue')}}</p>
                 <div class="error" id="field_error"></div>
                 <div class="error" id="field_error1" style="color:red;display:none;"></div>
+                {{-- F39: the account was created; its e-mail must be confirmed before signing in --}}
+                <div class="alert alert-success" id="signup_verify_sent" style="display:none;"></div>
                 <form class="mt-3 mb-4" action="javascript:void(0)" onsubmit="return signupClick()">
                     <div class="form-group" id="firstName_div">
                         <label for="firstName" class="text-dark">{{trans('lang.first_name')}}</label>
@@ -154,6 +156,7 @@ foreach ($countries as $keycountry => $valuecountry) {
 <script src="{{ asset('js/crypto-js.js') }}"></script>
 <script src="{{ asset('js/jquery.cookie.js') }}"></script>
 <script src="{{ asset('js/jquery.validate.js') }}"></script>
+<script src="{{ asset('js/spideli-email-verification.js') }}"></script>
 <script type="text/javascript">
     var createdAt = firebase.firestore.FieldValue.serverTimestamp();
     var database = firebase.firestore();
@@ -245,15 +248,17 @@ foreach ($countries as $keycountry => $valuecountry) {
         }
         else {
             firebase.auth().createUserWithEmailAndPassword(email, password)
-                .then((userCredential) => {
+                .then(async (userCredential) => {
                     var uuid = userCredential.user.uid;
+                    // F39: the admin asks for a confirmed e-mail before the account works
+                    var mustVerify = window.spideliEmailVerification ? await spideliEmailVerification.required('customers') : false;
                     database.collection("referral").doc(uuid).set({
                         'id': uuid,
                         'referralBy': referralBy ? referralBy : '',
                         'referralCode': userReferralCode,
                     });
                     coordinates = new firebase.firestore.GeoPoint(0, 0);
-                    geoFirestore.collection("users").doc(uuid).set({
+                    var profile = {
                         'email': email,
                         'firstName': firstName,
                         'lastName': lastName,
@@ -265,8 +270,19 @@ foreach ($countries as $keycountry => $valuecountry) {
                         'coordinates': coordinates,
                         'createdAt': createdAt,
                         'active': true
-                    })
+                    };
+                    if (mustVerify) {
+                        profile.emailVerificationRequired = true;   // F39: signs in once the e-mail is confirmed
+                    }
+                    geoFirestore.collection("users").doc(uuid).set(profile)
                         .then(() => {
+                            if (mustVerify) {   // F39: Firebase sends the link; no sign-in yet
+                                return spideliEmailVerification.sendAndSignOut(userCredential.user, '{{ app()->getLocale() }}').then(function (sent) {
+                                    $("#signup_verify_sent").text((sent ? @json(trans('lang.ev_signup_sent')) : @json(trans('lang.ev_signup_not_sent'))).replace(':email', email)).show();
+                                    $("form").hide();
+                                    $("#signup_verify_sent").append($('<div class="mt-2">').append($('<a class="btn btn-primary">').attr('href', "{{ route('login') }}").text(@json(trans('lang.log_in')))));
+                                });
+                            }
                             firebase.auth().signInWithEmailAndPassword(email, password).then(function (result) {
                                 var url = "{{route('newRegister')}}";
                                 $.ajax({
