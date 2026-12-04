@@ -47,8 +47,14 @@ class MultiStoreCart
         self::$settings = $s;
     }
 
+    /*
+     * 4 Dec 2026: the session cart can be null, not only an array: opening the checkout with an empty cart saves what
+     * calculateTax() returns for a cart with no store (nothing). Every method takes null as an empty cart; before,
+     * that null broke "add to cart" and the checkout page for the rest of the session (TypeError).
+     */
+
     /** The stores that have products in the cart (ids, in the order they were added). */
-    public static function storeIds(array $cart)
+    public static function storeIds(?array $cart)
     {
         $ids = [];
         foreach ((array)($cart['item'] ?? []) as $vid => $items) {
@@ -59,7 +65,7 @@ class MultiStoreCart
         return $ids;
     }
 
-    public static function isMulti(array $cart)
+    public static function isMulti(?array $cart)
     {
         return count(self::storeIds($cart)) > 1;
     }
@@ -68,14 +74,17 @@ class MultiStoreCart
      * Worked out per store: several stores now, or a cart that had several and is down to one (its delivery then
      * keeps coming from that store's saved rules, not from the last product page the customer opened).
      */
-    public static function active(array $cart)
+    public static function active(?array $cart)
     {
         return self::isMulti($cart) || (!empty($cart['msMath']) && count(self::storeIds($cart)) === 1);
     }
 
     /** After a removal leaves one store: the cart-level store fields describe that store again. */
-    public static function restoreSingle(array &$cart)
+    public static function restoreSingle(?array &$cart)
     {
+        if ($cart === null) {   // an empty session cart
+            return;
+        }
         $ids = self::storeIds($cart);
         if (count($ids) !== 1 || empty($cart['stores'][$ids[0]])) {
             return;
@@ -105,7 +114,7 @@ class MultiStoreCart
      *  'limit'   - another store but the cart already has the maximum number of stores;
      *  'section' - another store of another service (the cart keeps one service).
      */
-    public static function decide(array $cart, $vendorId, $sectionId)
+    public static function decide(?array $cart, $vendorId, $sectionId)
     {
         $ids = self::storeIds($cart);
         if (!$ids || in_array((string)$vendorId, $ids, true)) {
@@ -122,8 +131,9 @@ class MultiStoreCart
     }
 
     /** Keeps what the product page sent for this store, so its delivery and offers can be worked out later. */
-    public static function rememberStore(array &$cart, $vendorId, array $req, array $cookies)
+    public static function rememberStore(?array &$cart, $vendorId, array $req, array $cookies)
     {
+        $cart = $cart ?? [];
         $offers = [];
         foreach ((array)($req['specialOfferForHour'] ?? []) as $o) {
             if (is_array($o) && isset($o['type'], $o['discount'])) {
@@ -148,8 +158,11 @@ class MultiStoreCart
     }
 
     /** Drops what is kept for stores that have no product left. */
-    public static function forgetEmptyStores(array &$cart)
+    public static function forgetEmptyStores(?array &$cart)
     {
+        if ($cart === null) {   // an empty session cart
+            return;
+        }
         foreach ((array)($cart['item'] ?? []) as $vid => $items) {
             if (!is_array($items) || count($items) === 0) {
                 unset($cart['item'][$vid]);
@@ -201,8 +214,11 @@ class MultiStoreCart
      * e-commerce flat charge, or the per-km rules with the region's traffic pricing), from the store's own position
      * to the customer's address. Writes cart['storeDelivery'] and the cart's total delivery charge.
      */
-    public static function applyDelivery(array &$cart, array $cookies, $takeaway)
+    public static function applyDelivery(?array &$cart, array $cookies, $takeaway)
     {
+        if ($cart === null) {   // an empty session cart
+            return;
+        }
         unset($cart['deliveryTrafficPricing']);   // per store now, on each store's order
         $alat = $cookies['address_lat'] ?? null;
         $alng = $cookies['address_lng'] ?? null;
@@ -253,7 +269,7 @@ class MultiStoreCart
         $cart['packagingCharge'] = self::packagingTotal($cart);
     }
 
-    public static function packagingTotal(array $cart)
+    public static function packagingTotal(?array $cart)
     {
         $sum = 0.0;
         foreach (self::storeIds($cart) as $vid) {

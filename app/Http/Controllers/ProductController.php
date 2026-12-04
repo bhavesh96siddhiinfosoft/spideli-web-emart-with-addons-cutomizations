@@ -59,7 +59,8 @@ class ProductController extends Controller
         $vendor_id = $req['vendor_id'];
         $id = $req['id'];
 
-        $cart = Session::get('cart', []);
+        // a session cart left null (the checkout opened with an empty cart) is an empty cart
+        $cart = Session::get('cart') ?: [];
 
         /* #115: a product of another store: kept beside the others when the multi-store cart is on (same service,
          * under the admin's limit); otherwise the cart starts again with this store, as before. */
