@@ -1413,6 +1413,7 @@ return [
     'del_loan' => 'Un prêt est encore ouvert.',
     'del_lender' => 'De l\'argent prêté n\'est pas encore remboursé.',
     'del_guarantor' => 'Un prêt garanti par ce compte est encore ouvert.',
+    'del_guarantor_debt' => 'Le garant qui a payé une échéance du prêt n\'a pas été remboursé.',
     'del_tontine' => 'Membre de la tontine « :name ».',
     'del_savings' => 'L\'objectif d\'épargne « :name » contient encore de l\'argent.',
     'del_investment' => 'Un investissement n\'est pas terminé.',

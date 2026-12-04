@@ -1430,6 +1430,7 @@ return [
     'del_loan' => 'A loan is still open.',
     'del_lender' => 'Money lent in a loan is not repaid yet.',
     'del_guarantor' => 'A loan guaranteed by this account is still open.',
+    'del_guarantor_debt' => 'The guarantor who paid a loan instalment has not been paid back.',
     'del_tontine' => 'Member of the tontine ":name".',
     'del_savings' => 'The savings goal ":name" still holds money.',
     'del_investment' => 'An investment is not finished.',

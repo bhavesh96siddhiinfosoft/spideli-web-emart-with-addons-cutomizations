@@ -151,6 +151,7 @@ class AccountDeletion extends FinanceTopup
             'guarantor' => ['loan_applications', 'guarantor.userId', '==', ['status', 'guarantor.status'], function (array $r) {
                 return ($r['guarantor']['status'] ?? '') === 'accepted' && in_array($r['status'] ?? '', self::LOAN_OPEN, true) ? 'guarantor' : null;
             }],
+            'guarantorDebt' => ['loan_guarantor_debts', 'borrowerId', '==', ['status'], $in(['owed'], 'guarantor_debt')],   // F35
             'tontines' => ['tontines', 'memberIds', 'array-contains', ['status', 'name'], function (array $r) {
                 return in_array($r['status'] ?? '', ['forming', 'active', 'suspended'], true) ? ['tontine', ['name' => (string)($r['name'] ?? '')]] : null;
             }],
