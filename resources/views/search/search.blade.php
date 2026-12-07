@@ -186,10 +186,12 @@
                 }
             })
             if (products.length > 0) {
-                for (i = 0; i < products.length; i++) {
-                    var vendorId = products[i];
+                /* F48: each store selling a matching product, once (".exist" never matched: they were never listed). */
+                var productVendorIds = products.filter(function (v, k) { return v && products.indexOf(v) === k; });
+                for (i = 0; i < productVendorIds.length; i++) {
+                    var vendorId = productVendorIds[i];
                     await database.collection('vendors').doc(vendorId).get().then(async function(snapshotss) {
-                        if (snapshotss.exist) {
+                        if (snapshotss.exists) {
                             var vendor_data = snapshotss.data();
                             if (!inValidVendors.includes(vendor_data.author) && storeMatchesRegion(vendor_data)) {
                                 vendors.push(vendor_data);
@@ -222,6 +224,8 @@
             $('#myTab2').hide();
         }
         var html_keypress = '';
+        /* F48: a store found by its name and by its products is listed once */
+        vendors = vendors.filter(function (v, k) { return v && vendors.findIndex(function (w) { return w && w.id === v.id; }) === k; });
         html_keypress = buildHTML(vendors);
         product_keypress = buildProductHTML(filter_product);
         if (html_keypress == '' && product_keypress == '') {
@@ -351,7 +355,7 @@
                 } else {
                     photo = placeholderImage;
                 }
-                html = html + '<a href="' + view_product_details + '" class="check_vendor_' + val.vendorID + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body position-relative"><h6 class="mb-1"><a href="' + view_product_details + '" class="arv-title check_vendor_' + val.vendorID + '">' + val.name + '</a></h6>';
+                html = html + '<a href="' + view_product_details + '" class="check_product_' + val.id + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body position-relative"><h6 class="mb-1"><a href="' + view_product_details + '" class="arv-title check_product_' + val.id + '">' + val.name + '</a></h6>';
                 let final_price = priceData[val.id];
                 if (val.item_attribute && val.item_attribute.variants?.length > 0) {
                     let variantPrices = val.item_attribute.variants.map(v => v.variant_price);
@@ -386,29 +390,35 @@
         $(".products_counts").text('products (' + productCount + ')');
         return html;
     }
-    async function checkVendorExist(vendorId, productId = '') {
-        await database.collection('vendors').where('id', '==', vendorId).get().then(async function(resultCheckVendor) {
-            if (resultCheckVendor.docs.length > 0) {
+    /* F48 (client, 7 Dec 2026): a product result links to its own product page, a store result to its store. Before, every
+     * result of one store shared the marker check_vendor_{store}, and this check rewrote all of them: the store's result
+     * set them to the shop page and each product's result to its own product, the last one to finish winning - clicking a
+     * product opened the shop, or another product. Now product links are check_product_{product}. The store is read once
+     * per search; a store that no longer exists, or whose owner was deleted, still disables its links. */
+    var searchVendorOk = {};
+    function searchVendorExists(vendorId) {
+        if (!searchVendorOk[vendorId]) {
+            searchVendorOk[vendorId] = database.collection('vendors').where('id', '==', vendorId).get().then(function (resultCheckVendor) {
+                if (resultCheckVendor.docs.length === 0) { return false; }
                 var vendorData = resultCheckVendor.docs[0].data();
-                await database.collection('users').where('id', '==', vendorData.author).get().then(async function(resultCheckUser) {
-                    if (resultCheckUser.docs.length > 0) {
-                        var view_vendor_details = "{{ route('vendor', ':id') }}";
-                        view_vendor_details = view_vendor_details.replace(':id', vendorId);
-                        var view_product_details = "{{ route('productdetail', ':id') }}";
-                        view_product_details = view_product_details.replace(':id', productId);
-                        if (productId == '') {
-                            $('.check_vendor_' + vendorId).attr('href', view_vendor_details)
-                        } else {
-                            $('.check_vendor_' + vendorId).attr('href', view_product_details)
-                        }
-                    } else {
-                        $('.check_vendor_' + vendorId).attr('href', 'javascript:void(0)')
-                    }
-                })
-            } else {
-                $('.check_vendor_' + vendorId).attr('href', 'javascript:void(0)')
-            }
-        });
+                return database.collection('users').where('id', '==', vendorData.author).get().then(function (resultCheckUser) {
+                    return resultCheckUser.docs.length > 0;
+                });
+            }).catch(function () { return true; });   // could not read: keep the link (it was drawn right)
+        }
+        return searchVendorOk[vendorId];
+    }
+    async function checkVendorExist(vendorId, productId = '') {
+        var ok = await searchVendorExists(vendorId);
+        // looked up after the wait: the results are put on the page right after they are built
+        var links = productId === '' ? $('.check_vendor_' + vendorId) : $('.check_product_' + productId);
+        if (!ok) {
+            links.attr('href', 'javascript:void(0)');
+        } else if (productId === '') {
+            links.attr('href', "{{ route('vendor', ':id') }}".replace(':id', vendorId));
+        } else {
+            links.attr('href', "{{ route('productdetail', ':id') }}".replace(':id', productId));
+        }
     }
     function checkSelfDeliveryForVendor(vendorId) {
         setTimeout(function() {
