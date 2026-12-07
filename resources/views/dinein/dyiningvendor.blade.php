@@ -1004,7 +1004,7 @@
             }
             popularVendorHTML = popularVendorHTML + '<div class="siddhi-slider-item"><div class="list-card bg-white h-100 rounded overflow-hidden position-relative shadow-sm"><div class="list-card-image">';
             popularVendorHTML = popularVendorHTML + '<div class="star position-absolute"><span class="badge badge-success"><i class="feather-star"></i>' + rating + ' (' + val.reviewsCount + '+)</span></div>';
-            popularVendorHTML = popularVendorHTML + '<a href="' + view_vendor_details + '"><img alt="#" src="' + val.photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="p-3 position-relative"><div class="list-card-body"><h6 class="mb-1"><a href="' + view_vendor_details + '" class="text-black">' + val.title + '</a></h6><p class="text-gray mb-3"><span class="fa fa-map-marker"></span> ' + val.location + '</p>';
+            popularVendorHTML = popularVendorHTML + '<a href="' + view_vendor_details + '"><img alt="#" src="' + val.photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="p-3 position-relative"><div class="list-card-body"><h6 class="mb-1"><a href="' + view_vendor_details + '" class="text-black">' + (window.spideliStoreLogo ? spideliStoreLogo(val) : '') + val.title + '</a></h6><p class="text-gray mb-3"><span class="fa fa-map-marker"></span> ' + val.location + '</p>';
             popularVendorHTML = popularVendorHTML + '</div>';
             popularVendorHTML = popularVendorHTML + '</div></div></div>';
         });

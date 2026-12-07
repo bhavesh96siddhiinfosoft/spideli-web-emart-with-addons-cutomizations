@@ -693,7 +693,7 @@
             }
             html = html + '<a href="' + view_vendor_details + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body">';
             html = html + '<div class="star position-relative"><span class="badge badge-success "><i class="feather-star"></i>' + rating + ' (' + reviewsCount + ')</span></div>';
-            html = html + '<h6 class="mb-1 popul-title"><a href="' + view_vendor_details + '" class="text-black">' + val.title + '</a></h6><h6>' + val.location + '</h6><h6 class="pr-discount vendor_dis_' + val.id + '"></h6>';
+            html = html + '<h6 class="mb-1 popul-title"><a href="' + view_vendor_details + '" class="text-black">' + (window.spideliStoreLogo ? spideliStoreLogo(val) : '') + val.title + '</a></h6><h6>' + val.location + '</h6><h6 class="pr-discount vendor_dis_' + val.id + '"></h6>';
             html = html + '</div>';
             html = html + '</div></div></div>';
         });
@@ -889,7 +889,7 @@
             } else {
                 photo = placeholderImageSrc;
             }
-            html = html + '<a href="' + view_vendor_details + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body"><h6 class="mb-1 popul-title"><a href="' + view_vendor_details + '" class="text-black">' + val.title + '</a></h6><h6>' + val.location + '</h6><h6 class="pr-discount vendor_dis_' + val.id + '"></h6>';
+            html = html + '<a href="' + view_vendor_details + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="py-2 position-relative"><div class="list-card-body"><h6 class="mb-1 popul-title"><a href="' + view_vendor_details + '" class="text-black">' + (window.spideliStoreLogo ? spideliStoreLogo(val) : '') + val.title + '</a></h6><h6>' + val.location + '</h6><h6 class="pr-discount vendor_dis_' + val.id + '"></h6>';
             html = html + '</div>';
             html = html + '<div class="star position-relative"><span class="badge badge-success "><i class="feather-star"></i>' + rating + ' (' + reviewsCount + ')</span></div>';
             html = html + '</div></div></div>';

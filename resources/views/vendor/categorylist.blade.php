@@ -56,7 +56,7 @@
             }
             var view_vendor_details = "{{ route('vendorsbycategory',[':id'])}}";
             view_vendor_details = view_vendor_details.replace(':id', val.id);
-            html = html + '<a href="' + view_vendor_details + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="p-2 position-relative brand-title"><div class="list-card-body"><h6 class="mb-1"><a href="' + view_vendor_details + '" class="text-black">' + val.title + '</a></h6>';
+            html = html + '<a href="' + view_vendor_details + '"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid item-img w-100"></a></div><div class="p-2 position-relative brand-title"><div class="list-card-body"><h6 class="mb-1"><a href="' + view_vendor_details + '" class="text-black">' + (window.spideliStoreLogo ? spideliStoreLogo(val) : '') + val.title + '</a></h6>';
             html = html + '</div>';
             html = html + '</div></div></div>';
         });

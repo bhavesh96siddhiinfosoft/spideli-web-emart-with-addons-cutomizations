@@ -14,6 +14,8 @@
     </div>
     <div class="container position-relative pb-5">
         <div class="d-flex align-items-start rest-basic-detail mt-3 mb-3">
+            {{-- F46: the store's company logo --}}
+            <img id="vendor_logo" alt="" class="mr-3" style="display:none;width:72px;height:72px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid #eee;flex-shrink:0;">
             <div class="text-dark">
                 <h2 class="font-weight-bold h6" id="vendor_title"></h2>
                 <div class="d-flex">
@@ -471,6 +473,9 @@
 
             $("#vendor_title").text(vendorDetails.title);
             $("#vendor_title").append(spideliStoreBadge(vendorDetails));   // F33: green, grey, or black
+            if (typeof vendorDetails.logo === 'string' && /^https:\/\//i.test(vendorDetails.logo)) {   // F46: the company logo
+                $("#vendor_logo").attr('src', vendorDetails.logo).on('error', function () { $(this).hide(); }).show();
+            }
             $("#vendor_address").append(vendorDetails.location);
             $("#vendor_shop_status").html("{{ trans('lang.closed') }}");
             $("#vendor_shop_status").addClass('close');

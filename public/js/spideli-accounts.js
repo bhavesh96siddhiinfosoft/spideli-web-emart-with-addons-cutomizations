@@ -37,6 +37,16 @@
         return valid(String(store.author || '')) ? '<span data-spideli-owner="' + store.author + '"></span>' : '';
     };
 
+    /** F46 (client, 7 Dec 2026): the store's company logo (vendors.logo), a small square before its name. '' when it has none. */
+    window.spideliStoreLogo = function (store, size) {
+        var url = store && typeof store.logo === 'string' ? store.logo : '';
+        if (!/^https:\/\//i.test(url)) { return ''; }
+        var px = size || 24;
+        return '<img class="spideli-store-logo" alt="" src="' + url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') +
+            '" onerror="this.remove()" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;border-radius:4px;' +
+            'background:#fff;border:1px solid #eee;vertical-align:middle;margin-right:6px;">';
+    };
+
     /** Marks a name that is not a link (an order's page). Call it after the name was written. inside = the badge goes in the element. */
     window.spideliMarkAccount = function (selector, id, collection, inside) {
         document.querySelectorAll(selector).forEach(function (el) {
