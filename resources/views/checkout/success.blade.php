@@ -192,6 +192,7 @@
                             'takeAway': order_json.take_away,
                             'taxSetting': taxSetting,
                             "notes": order_json.notes,
+                            "attachment": spideliAttachmentFromPost(order_json.attachment),   // F52
                             'specialDiscount': order_json.specialDiscount,
                             'section_id': order_json.section_id,
                             "scheduleTime": scheduleTime,

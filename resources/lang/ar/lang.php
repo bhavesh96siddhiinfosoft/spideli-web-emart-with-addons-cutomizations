@@ -1276,4 +1276,15 @@ return [
     'legal_terms' => 'الشروط والأحكام',
     'legal_privacy' => 'سياسة الخصوصية',
     'legal_close' => 'إغلاق',
+    // F52: the attached document of an order
+    'order_attachment' => 'مستند مرفق',
+    'order_attachment_help' => 'صورة أو ملف PDF، بحد أقصى 5 ميغابايت (مثل وصفة طبية).',
+    'order_attachment_optional' => 'اختياري',
+    'order_attachment_required' => 'يرجى إرفاق المستند (مثل الوصفة الطبية).',
+    'order_attachment_uploading' => 'جارٍ رفع المستند…',
+    'order_attachment_wait' => 'يرجى الانتظار: لا يزال المستند قيد الرفع.',
+    'order_attachment_type' => 'يجب أن يكون المستند صورة (JPG أو PNG أو WEBP) أو ملف PDF.',
+    'order_attachment_size' => 'يجب ألا يتجاوز حجم المستند 5 ميغابايت.',
+    'order_attachment_upload_error' => 'تعذر إرسال المستند. يرجى المحاولة مرة أخرى.',
+    'order_attachment_remove' => 'إزالة',
 ];

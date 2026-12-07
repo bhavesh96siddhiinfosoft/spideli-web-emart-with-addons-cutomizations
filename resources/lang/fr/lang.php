@@ -1444,4 +1444,15 @@ return [
     'legal_terms' => 'Conditions générales',
     'legal_privacy' => 'Politique de confidentialité',
     'legal_close' => 'Fermer',
+    // F52: the attached document of an order
+    'order_attachment' => 'Document joint',
+    'order_attachment_help' => 'Une photo ou un PDF, 5 Mo au maximum (par exemple une ordonnance).',
+    'order_attachment_optional' => 'facultatif',
+    'order_attachment_required' => 'Veuillez joindre le document (par exemple l\'ordonnance).',
+    'order_attachment_uploading' => 'Envoi du document…',
+    'order_attachment_wait' => 'Veuillez patienter : le document est en cours d\'envoi.',
+    'order_attachment_type' => 'Le document doit être une photo (JPG, PNG, WEBP) ou un PDF.',
+    'order_attachment_size' => 'Le document ne doit pas dépasser 5 Mo.',
+    'order_attachment_upload_error' => 'Le document n\'a pas pu être envoyé. Veuillez réessayer.',
+    'order_attachment_remove' => 'Retirer',
 ];

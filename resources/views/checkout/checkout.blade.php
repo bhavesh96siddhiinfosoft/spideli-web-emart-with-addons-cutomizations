@@ -178,6 +178,7 @@
                             <h3>{{ trans('lang.add_note') }}</h3>
                             <textarea name="add-note" id="add-note" onchange="changeNote();"><?php echo @$cart['order-note']; ?></textarea>
                         </div>
+                        @include('checkout.partials.order_attachment')   {{-- F52 --}}
                     </div>
                 </div>
                 <div class="col-md-5">
@@ -859,6 +860,13 @@
             if (total_pay == 0 || total_pay == '' || total_pay == "0") {
                 return false;
             }
+            /* F52: the section may require an attached document (a prescription); wait for an upload in progress */
+            var attField = window.spideliOrderAttachmentReady ? await window.spideliOrderAttachmentReady : null;
+            var attProblem = attField ? attField.problem() : '';
+            if (attProblem) {
+                Swal.fire({ text: attProblem, icon: "error" });
+                return false;
+            }
             
             if (getCookie('service_type') == "Multivendor Delivery Service") {
 
@@ -1092,6 +1100,7 @@
                                 adminCommission: adminCommission,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 scheduleTime: scheduleTime,
@@ -1140,6 +1149,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1195,6 +1205,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1247,6 +1258,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1302,6 +1314,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1357,6 +1370,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1411,6 +1425,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1472,6 +1487,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1524,6 +1540,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1578,6 +1595,7 @@
                                 adminCommissionType: adminCommissionType,
                                 take_away: take_away,
                                 notes: notes,
+                                attachment: spideliAttachmentValue(),   // F52
                                 specialDiscount: specialDiscount,
                                 section_id: section_id,
                                 subject: subject,
@@ -1682,6 +1700,7 @@
                                 'takeAway': take_away,
                                 "taxSetting": taxSetting,
                                 "notes": notes,
+                                "attachment": spideliAttachmentValue(),   // F52
                                 'specialDiscount': specialDiscount,
                                 'section_id': section_id,
                                 'scheduleTime': scheduleTime,

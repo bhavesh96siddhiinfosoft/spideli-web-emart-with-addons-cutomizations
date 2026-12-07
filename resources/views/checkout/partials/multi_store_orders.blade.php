@@ -6,6 +6,12 @@
 <script type="text/javascript">
     window.spideliMsOrders = [];
 
+    /* F52: the attached document posted with the order before a gateway (jQuery sends it as text): rebuilt, or null. */
+    function spideliAttachmentFromPost(a) {
+        if (!a || typeof a !== 'object' || typeof a.url !== 'string' || !/^https:\/\//i.test(a.url)) { return null; }
+        return { url: a.url, name: String(a.name || ''), type: String(a.type || ''), size: parseInt(a.size, 10) || 0, uploadedAt: String(a.uploadedAt || '') };
+    }
+
     /* The split of the cart, or null for a one-store cart. */
     function spideliMsSplit() {
         var d = null;

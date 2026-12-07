@@ -1461,4 +1461,15 @@ return [
     'legal_terms' => 'Terms and Conditions',
     'legal_privacy' => 'Privacy Policy',
     'legal_close' => 'Close',
+    // F52: the attached document of an order
+    'order_attachment' => 'Attached Document',
+    'order_attachment_help' => 'A photo or a PDF, at most 5 MB (for example a prescription).',
+    'order_attachment_optional' => 'optional',
+    'order_attachment_required' => 'Please attach the document (for example the prescription).',
+    'order_attachment_uploading' => 'Uploading the document…',
+    'order_attachment_wait' => 'Please wait: the document is still uploading.',
+    'order_attachment_type' => 'The document must be a photo (JPG, PNG, WEBP) or a PDF.',
+    'order_attachment_size' => 'The document must be 5 MB or less.',
+    'order_attachment_upload_error' => 'The document could not be sent. Please try again.',
+    'order_attachment_remove' => 'Remove',
 ];

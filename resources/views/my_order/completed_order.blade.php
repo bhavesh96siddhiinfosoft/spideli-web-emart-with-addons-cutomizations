@@ -134,6 +134,14 @@
                                 </div>
                             </div>
                         </div>
+                        {{-- F52: the attached document of the order (a prescription) --}}
+                        <div class="row" id="order-attachment-box" style="display: none;">
+                            <div class="col-lg-12"><div class="p-3 border-bottom">
+                                <h6 class="font-weight-bold">{{ trans('lang.order_attachment') }}</h6>
+                                <div id="order-attachment"></div>
+                            </div></div>
+                        </div>
+                        <script src="{{ asset('js/spideli-order-attachment.js') }}?v=1"></script>
                         <div class="row" id="order-note-box" style="display: none;">
                             <div class="col-lg-12">
                                 <div class="p-3 border-bottom">
@@ -1162,6 +1170,10 @@
                 }
                 if (!orderDetails.driver) {
                     $("#order_driver_details").hide();
+                }
+                if (window.SpideliAttachment && SpideliAttachment.clean(orderDetails.attachment)) {   // F52
+                    $("#order-attachment").html(SpideliAttachment.html(orderDetails.attachment));
+                    $("#order-attachment-box").show();
                 }
                 if (orderDetails.notes) {
                     $("#order-note-box").show();
