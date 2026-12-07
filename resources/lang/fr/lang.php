@@ -1436,4 +1436,6 @@ return [
     'ev_resend' => 'Renvoyer l\'e-mail',
     'ev_resent' => 'Envoyé à nouveau. Vérifiez votre boîte de réception et vos spams.',
     'ev_resend_failed' => 'L\'e-mail n\'a pas pu être envoyé. Réessayez dans quelques minutes.',
+    // F45: gift cards per region
+    'gift_card_other_region' => 'Cette carte cadeau ne peut être utilisée qu\'en :region.',
 ];

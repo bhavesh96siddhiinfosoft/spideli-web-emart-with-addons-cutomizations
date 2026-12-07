@@ -336,7 +336,7 @@
             $('.redeem-err').html('{{trans("lang.please_enter_gift_pin")}}');
             return false;
         }
-        database.collection('gift_purchases').where('giftCode', '==', redeemCode).get().then(function (giftSnapshot) {
+        database.collection('gift_purchases').where('giftCode', '==', redeemCode).get().then(async function (giftSnapshot) {
             if (giftSnapshot.docs.length > 0) {
                 var data = giftSnapshot.docs[0].data();
                 if (data.giftPin != redeemPin) {
@@ -350,6 +350,17 @@
                 if (new Date(data.expireDate.toDate().toDateString()) < new Date()) {
                     $('.redeem-err').html('{{trans("lang.gift_card_expired")}}');
                     return false;
+                }
+                /* F45: a card bought in one region is used only there (its amount is in that region's currency). Cards bought
+                 * before (no regionId) are redeemed as before. */
+                if (data.regionId) {
+                    var hereRegion = (typeof getActiveRegionId === 'function') ? await getActiveRegionId() : '';
+                    if (hereRegion !== data.regionId) {
+                        var regionDoc = await database.collection('regions').doc(data.regionId).get().catch(function () { return null; });
+                        var regionName = regionDoc && regionDoc.exists ? (regionDoc.data().name || '') : '';
+                        $('.redeem-err').text(@json(trans('lang.gift_card_other_region')).replace(':region', regionName || data.regionId));
+                        return false;
+                    }
                 }
                 var id = data.id;
                 database.collection('gift_purchases').doc(id).update({'redeem': true}).then(function (result) {

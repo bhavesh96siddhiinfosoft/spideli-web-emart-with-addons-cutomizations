@@ -61,6 +61,9 @@
                 var expiry = new Date();
                 expiry.setDate(expiry.getDate() + parseInt(order_json.expiryDay));
                 var expireDate = new Date(expiry);
+                // F45: the region and currency of the purchase: it can only be redeemed in that region
+                var giftRegionId = (typeof getActiveRegionId === 'function') ? (await getActiveRegionId() || '') : '';
+                var giftCurrency = (typeof getCurrencyForRegion === 'function') ? await getCurrencyForRegion(giftRegionId) : null;
                 database.collection('gift_purchases').doc(id_order).set({
                     'giftId': order_json.giftId,
                     'price': order_json.price,
@@ -73,7 +76,9 @@
                     'giftCode': order_json.giftCode,
                     'createdDate': createdDate,
                     'expireDate': expireDate,
-                    'paymentType': payment_method
+                    'paymentType': payment_method,
+                    'regionId': giftRegionId,   // F45
+                    'currency': (giftCurrency && giftCurrency.code) ? String(giftCurrency.code) : ''
                 }).then(function (result) {
                     window.location.href = '{{ route("giftcards")}}';
                 });

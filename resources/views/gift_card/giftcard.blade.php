@@ -318,6 +318,12 @@
     var flutterWaveSettings = database.collection('settings').doc('flutterWave');
     var MercadoPagoSettings = database.collection('settings').doc('MercadoPago');
     var giftRef = database.collection('gift_cards').where('isEnable', '==', true);
+    /* F45 (client, 7 Dec 2026): a gift card is offered only in its regions (gift_cards.regionIds, set in the admin). A card with
+     * no region yet (created before) is offered everywhere until the admin sets its regions. */
+    function giftCardInRegion(card, regionId) {
+        var ids = card && card.regionIds;
+        return !Array.isArray(ids) || ids.length === 0 || (!!regionId && ids.indexOf(regionId) !== -1);
+    }
      var walletSettings = database.collection('settings').doc('walletSettings');
 
     function loadcurrencynew() {
@@ -1148,9 +1154,11 @@
         $('#payableAmount').text(gift_amount);
     }
     giftRef.get().then(async function(giftSnapshots) {
-        if (giftSnapshots.docs.length > 0) {
+        var giftRegion = await getActiveRegionId();   // F45
+        var giftDocs = giftSnapshots.docs.filter(function (d) { return giftCardInRegion(d.data(), giftRegion); });
+        if (giftDocs.length > 0) {
             var html = '';
-            giftSnapshots.docs.forEach((val) => {
+            giftDocs.forEach((val) => {
                 var giftCardData = val.data();
                 html += '<div class="banner-item">';
                 html += '<div class="banner-img">';
