@@ -6,6 +6,7 @@
     </div>
 </div>
 @include('layouts.footer');
+<script src="{{ asset('js/spideli-legal.js') }}?v=1"></script>
 <script>
     ('user_uuid  ' + user_uuid);
     var id = user_uuid;
@@ -15,7 +16,7 @@
         ref.get().then(async function (snapshots) {
             var user = snapshots.data();
             (user);
-            $(".privacy").html(user.privacy_policy);
+            $(".privacy").html(spideliLegal.pick(user, 'privacy_policy', @json($legalFor ?? 'customer')));   // F51: this app's text
             jQuery("#data-table_processing").hide();
         })
     });

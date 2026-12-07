@@ -102,6 +102,7 @@ foreach ($countries as $keycountry => $valuecountry) {
                     </div>
                     <div class="otp_error" id="otp_error" style="color:red;"></div>
                     <div id="recaptcha-container" style="display:none;"></div>
+                    @include('auth.accept_terms', ['for' => 'customer'])
                     <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-sign-up">
                         {{trans('lang.sign_up')}}
                     </button>
@@ -163,6 +164,7 @@ foreach ($countries as $keycountry => $valuecountry) {
     var geoFirestore = new GeoFirestore(database);
 
     async function signupClick() {
+        if (window.spideliLegal && !spideliLegal.check()) { return false; }   // F51: the Terms and Privacy are accepted
         var email = $("#email").val();
         var phoneNumber = jQuery("#mobileNumber").val();
         var countryCode = '+' + jQuery("#country_selector").val();
@@ -222,6 +224,7 @@ foreach ($countries as $keycountry => $valuecountry) {
                 'profilePictureURL': "",
                 'coordinates': coordinates,
                 'createdAt': createdAt,
+                'termsAcceptedAt': createdAt,   // F51
                 'active': true
             });
 
@@ -269,6 +272,7 @@ foreach ($countries as $keycountry => $valuecountry) {
                         'profilePictureURL': "",
                         'coordinates': coordinates,
                         'createdAt': createdAt,
+                'termsAcceptedAt': createdAt,   // F51
                         'active': true
                     };
                     if (mustVerify) {
@@ -500,6 +504,7 @@ foreach ($countries as $keycountry => $valuecountry) {
     }
 
     function sendOTP() {
+        if (window.spideliLegal && !spideliLegal.check()) { return false; }   // F51: the Terms and Privacy are accepted
         var phoneNumber = '+' + jQuery("#country_selector").val() + jQuery("#mobileNumber").val();
             var firstName = $('#firstName').val();
             var lastName = $('#lastName').val();
@@ -609,6 +614,7 @@ foreach ($countries as $keycountry => $valuecountry) {
                         'profilePictureURL': "",
                         'coordinates': coordinates,
                         'createdAt': createdAt,
+                'termsAcceptedAt': createdAt,   // F51
                         'active': true
                     }).then(() => {
                         var url = "{{route('newRegister')}}";

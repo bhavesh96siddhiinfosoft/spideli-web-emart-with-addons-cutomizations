@@ -6,6 +6,7 @@
     </div>
 </div>
 @include('layouts.footer');
+<script src="{{ asset('js/spideli-legal.js') }}?v=1"></script>
 <script>
     var id = user_uuid;
     var database = firebase.firestore();
@@ -13,7 +14,7 @@
     $(document).ready(function () {
         ref.get().then(async function (snapshots) {
             var user = snapshots.data();
-            $(".terms_of_use").html(user.terms_and_condition);
+            $(".terms_of_use").html(spideliLegal.pick(user, 'terms_and_condition', @json($legalFor ?? 'customer')));   // F51: this app's text
             jQuery("#data-table_processing").hide();
         })
     });
