@@ -153,6 +153,11 @@ Route::get('event-checkout/{id}/done', [App\Http\Controllers\EventShopController
 Route::get('event-checkout/{id}/failed', [App\Http\Controllers\EventShopController::class, 'failed'])->where('id', 'evc_[0-9]+_[a-z0-9]{10}')->name('event-checkout.failed');
 Route::get('my-tickets', [App\Http\Controllers\EventShopController::class, 'myTickets'])->name('my-tickets');
 Route::get('my-tickets/{orderId}', [App\Http\Controllers\EventShopController::class, 'order'])->where('orderId', '[A-Za-z0-9_-]{1,64}')->name('my-tickets.order');
+// Spideli Real Estate (second client document): property pages and the client's requests (visit, rent, buy); nothing is paid here.
+Route::get('real-estate/property/{id}', [App\Http\Controllers\RealEstateShopController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('re.property');
+Route::post('real-estate/property/{id}/request', [App\Http\Controllers\RealEstateShopController::class, 'request'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.request');
+Route::get('my-property-requests', [App\Http\Controllers\RealEstateShopController::class, 'myRequests'])->name('re.my-requests');
+Route::post('my-property-requests/{id}/cancel', [App\Http\Controllers\RealEstateShopController::class, 'cancel'])->where('id', 'rer_[0-9]+_[a-z0-9]{10}')->middleware('throttle:20,1')->name('re.cancel');
 
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');

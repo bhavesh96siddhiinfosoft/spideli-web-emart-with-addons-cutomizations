@@ -83,6 +83,10 @@ class HomeController extends Controller
             return app(EventShopController::class)->home(request());
         }
 
+        if ($serviceType === 'Real Estate Service') {   // Real Estate (second client document): its properties, from the server
+            return app(RealEstateShopController::class)->home(request());
+        }
+
         if (!isset(self::HOME_VIEWS[$serviceType])) {
             return view('home_page.coming_soon_home');
         }
