@@ -34,17 +34,25 @@ class CarpoolShopController extends Controller
         try {
             $section = CarpoolShop::section($sectionId);
             $user = Auth::check() ? (CarpoolShop::get('users/' . $this->customerId()) ?: null) : null;
-            $results = $section ? CarpoolShop::search($sectionId, $q, $user) : [];
+            if ($q['mode'] === 'parcel') {   // OF3 b: "Send a parcel"
+                $results = $section ? CarpoolShop::searchParcels($sectionId, $q) : [];
+            } else {
+                $results = $section ? CarpoolShop::search($sectionId, $q, $user) : [];
+            }
+            $parcelOn = $section && CarpoolShop::parcelSettings($section)['enabled'];
         } catch (\Throwable $e) {
             Log::warning('Carpool home: ' . $e->getMessage());
             $error = trans('lang.cp_read_error');
         }
         return view('carpool.home', ['q' => $q, 'results' => $results, 'error' => $error, 'currencies' => self::currencies($results),
-            'searched' => $q['from'] || $q['to'] || $q['date'] !== '']);
+            'searched' => $q['from'] || $q['to'] || $q['date'] !== '', 'parcelOn' => $parcelOn ?? false]);
     }
 
     public function ride(Request $request, $id)
     {
+        if ($request->query('mode') === 'parcel') {
+            return $this->parcelRide($request, $id);
+        }
         $seats = $request->query('seats', 1);
         try {
             $offer = CarpoolShop::rideOffer($id, $request->query('from', 0), $request->query('to', null), $seats);
@@ -67,8 +75,35 @@ class CarpoolShopController extends Controller
             'refundable' => CarpoolShop::refundedIfCancelled($offer['ride'], $offer['section']), 'error' => session('cp_error')]);
     }
 
+    /** OF3 b: the ride page for sending a parcel (category, weight, contents, receiver, price, payment). */
+    protected function parcelRide(Request $request, $id)
+    {
+        try {
+            $offer = CarpoolShop::parcelOffer($id, $request->query('from', 0), $request->query('to', null), $request->query('weight', 1));
+        } catch (\Throwable $e) {
+            try {   // a part or weight no longer possible: the whole ride, 1 kg
+                $offer = CarpoolShop::parcelOffer($id, 0, null, 1);
+            } catch (\Throwable $e2) {
+                return $this->result(false, $this->message($e2, 'cp_ride_unavailable'));
+            }
+        }
+        $driver = CarpoolShop::driverCard(CarpoolShop::get('users/' . ($offer['ride']['driverId'] ?? '')) ?: []);
+        $methods = [];
+        $balance = 0.0;
+        if (Auth::check()) {
+            $methods = CarpoolShop::methods(['currency' => $offer['currency'], 'regionId' => $offer['regionId']]);
+            $me = CarpoolShop::get('users/' . $this->customerId()) ?: [];
+            $balance = is_numeric($me['wallet_amount'] ?? null) ? (float)$me['wallet_amount'] : 0.0;
+        }
+        return view('carpool.ride_parcel', ['offer' => $offer, 'driver' => $driver, 'methods' => $methods, 'balance' => $balance,
+            'categories' => CarpoolShop::parcelCategories($offer['parcel']), 'error' => session('cp_error')]);
+    }
+
     public function book(Request $request, $id)
     {
+        if ($request->input('kind') === 'parcel') {
+            return $this->bookParcel($request, $id);
+        }
         $customerId = $this->customerId();
         $back = function ($msg) use ($id, $request) {
             return redirect()->route('carpool.ride', ['id' => $id, 'from' => $request->input('from'), 'to' => $request->input('to'), 'seats' => $request->input('seats')])
@@ -76,6 +111,32 @@ class CarpoolShopController extends Controller
         };
         try {
             $c = CarpoolShop::bookingCheckout($id, $request->input('from'), $request->input('to'), $request->input('seats'), $customerId, (string)$request->input('method', ''));
+        } catch (\Throwable $e) {
+            return $back($this->message($e, 'cp_book_failed'));
+        }
+        if ($c['redirect'] !== null) {
+            return redirect($c['redirect']);
+        }
+        try {
+            $done = CarpoolShop::completeBooking($c['checkoutId'], $customerId);
+        } catch (\Throwable $e) {
+            CarpoolShop::failBooking($c['checkoutId'], $customerId, $e->getMessage());
+            return $back($this->message($e, 'cp_book_failed'));
+        }
+        return $this->finished($done);
+    }
+
+    /** OF3 b: pays a parcel (D13, D16): by wallet at once, otherwise the gateway. */
+    protected function bookParcel(Request $request, $id)
+    {
+        $customerId = $this->customerId();
+        $back = function ($msg) use ($id, $request) {
+            return redirect()->route('carpool.ride', ['id' => $id, 'mode' => 'parcel', 'from' => $request->input('from'), 'to' => $request->input('to'), 'weight' => $request->input('weight')])
+                ->withInput()->with('cp_error', $msg);
+        };
+        try {
+            $c = CarpoolShop::parcelCheckout($id, $request->input('from'), $request->input('to'), $request->input('weight'),
+                $request->only(['categoryId', 'contents', 'receiverName', 'receiverPhone']), $customerId, (string)$request->input('method', ''));
         } catch (\Throwable $e) {
             return $back($this->message($e, 'cp_book_failed'));
         }
@@ -148,7 +209,13 @@ class CarpoolShopController extends Controller
                 $currencies[$code] = self::currencyData($code);
             }
         }
-        return view('carpool.my_trips', ['trips' => $trips, 'sections' => $sections, 'currencies' => $currencies, 'error' => $error]);
+        $codes = [];   // OF3 b (D14): the delivery code of each parcel still on its way, for its sender
+        foreach ($trips as $bid => $t) {
+            if (($t['booking']['kind'] ?? '') === 'parcel' && in_array($t['booking']['status'] ?? '', ['requested', 'accepted'], true)) {
+                $codes[$bid] = CarpoolShop::deliveryCode($bid, $this->customerId());
+            }
+        }
+        return view('carpool.my_trips', ['trips' => $trips, 'sections' => $sections, 'currencies' => $currencies, 'error' => $error, 'codes' => $codes]);
     }
 
     public function cancel($id)
@@ -176,8 +243,11 @@ class CarpoolShopController extends Controller
         };
         $date = (string)$request->query('date', '');
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        $w = $request->query('weight');
         return ['from' => $place('from'), 'to' => $place('to'), 'date' => $d && $d->format('Y-m-d') === $date ? $date : '',
-            'seats' => max(1, min(CarpoolShop::MAX_SEATS, (int)$request->query('seats', 1)))];
+            'seats' => max(1, min(CarpoolShop::MAX_SEATS, (int)$request->query('seats', 1))),
+            'mode' => $request->query('mode') === 'parcel' ? 'parcel' : 'ride',
+            'weightKg' => is_numeric($w) && $w >= 0.1 && $w <= 500 ? round((float)$w, 1) : 1.0];
     }
 
     protected static function currencies(array $results)
@@ -219,8 +289,13 @@ class CarpoolShopController extends Controller
 
     protected function finished(array $c)
     {
+        $parcel = ($c['kind'] ?? '') === 'parcel';
         if (($c['status'] ?? '') === 'refunded_to_wallet') {
-            return $this->result(false, trans('lang.cp_seats_gone_refunded'));
+            return $this->result(false, trans($parcel ? 'lang.cp_space_gone_refunded' : 'lang.cp_seats_gone_refunded'));
+        }
+        if ($parcel) {   // D14: the sender sees the receiver's code at once (and in My trips)
+            $code = (string)($c['deliveryCode'] ?? '') ?: CarpoolShop::deliveryCode((string)($c['bookingId'] ?? ''), $this->customerId());
+            return response()->view('carpool.result', ['ok' => true, 'message' => trans('lang.cp_parcel_booked'), 'code' => $code, 'title' => trans('lang.cp_parcel_booked_title')]);
         }
         return $this->result(true, trans('lang.cp_booked'));
     }

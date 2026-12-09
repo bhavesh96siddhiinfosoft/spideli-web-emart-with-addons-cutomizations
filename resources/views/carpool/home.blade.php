@@ -8,6 +8,8 @@
     use App\Services\CarpoolShop;
     use App\Services\RealEstateShop;
     $today = (new DateTimeImmutable('now', new DateTimeZone(config('app.timezone'))))->format('Y-m-d');
+    $isParcel = $q['mode'] === 'parcel' && $parcelOn;   // OF3 b: the "Send a parcel" tab
+    $kg = function ($v) { return rtrim(rtrim(number_format((float)$v, 1, '.', ''), '0'), '.'); };
 @endphp
 {{-- Layout of the search (user, 9 Dec): Poolmate's web booking block (its home's hero + search card with the
      "Find a ride" / "Publish a ride" tabs), in Spideli's colours; publishing stays in the app (D5). --}}
@@ -47,10 +49,11 @@
     <div class="container pb-4">
         <div class="cp-card" id="cp_card">
             <div class="cp-tabs" role="tablist">
-                <button type="button" class="cp-tab active" data-pane="cp_pane_find" role="tab">{{ trans('lang.cp_find_title') }}</button>
+                <button type="button" class="cp-tab {{ $isParcel ? '' : 'active' }}" data-pane="cp_pane_find" role="tab">{{ trans('lang.cp_find_title') }}</button>
+                @if ($parcelOn)<button type="button" class="cp-tab {{ $isParcel ? 'active' : '' }}" data-pane="cp_pane_parcel" role="tab">{{ trans('lang.cp_parcel_tab') }}</button>@endif
                 <button type="button" class="cp-tab" data-pane="cp_pane_publish" role="tab">{{ trans('lang.cp_publish_tab') }}</button>
             </div>
-            <div class="cp-pane active" id="cp_pane_find">
+            <div class="cp-pane {{ $isParcel ? '' : 'active' }}" id="cp_pane_find">
                 @if ($error)<div class="alert alert-danger">{{ $error }}</div>@endif
                 <form method="GET" action="{{ url('/') }}" id="cpSearch">
                     <div class="form-row">
@@ -87,12 +90,69 @@
                     <button type="submit" class="cp-search-btn" id="cp_search_btn">{{ trans('lang.cp_search_rides') }}</button>
                 </form>
             </div>
+            @if ($parcelOn)
+            {{-- OF3 b (user, 9 Dec): a traveller going the parcel's way, with enough kg free --}}
+            <div class="cp-pane {{ $isParcel ? 'active' : '' }}" id="cp_pane_parcel">
+                <form method="GET" action="{{ url('/') }}" id="cpParcelSearch">
+                    <input type="hidden" name="mode" value="parcel">
+                    <div class="form-row">
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_pfrom">{{ trans('lang.cp_parcel_from') }}<span class="text-danger">*</span></label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 6.9 8 11.7z"/></svg><input type="text" id="cp_pfrom" name="fromName" maxlength="120" autocomplete="off" required value="{{ $isParcel ? ($q['from']['name'] ?? '') : '' }}" placeholder="{{ trans('lang.cp_enter_from') }}"></div>
+                            <input type="hidden" name="fromLat" id="cp_pfrom_lat" value="{{ $isParcel ? ($q['from']['latitude'] ?? '') : '' }}"><input type="hidden" name="fromLng" id="cp_pfrom_lng" value="{{ $isParcel ? ($q['from']['longitude'] ?? '') : '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_pto">{{ trans('lang.cp_parcel_to') }}<span class="text-danger">*</span></label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 6.9 8 11.7z"/></svg><input type="text" id="cp_pto" name="toName" maxlength="120" autocomplete="off" required value="{{ $isParcel ? ($q['to']['name'] ?? '') : '' }}" placeholder="{{ trans('lang.cp_enter_to') }}"></div>
+                            <input type="hidden" name="toLat" id="cp_pto_lat" value="{{ $isParcel ? ($q['to']['latitude'] ?? '') : '' }}"><input type="hidden" name="toLng" id="cp_pto_lng" value="{{ $isParcel ? ($q['to']['longitude'] ?? '') : '' }}">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_pdate">{{ trans('lang.cp_date') }}</label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><input type="date" name="date" id="cp_pdate" min="{{ $today }}" value="{{ $isParcel ? $q['date'] : '' }}"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_pweight">{{ trans('lang.cp_parcel_weight') }}<span class="text-danger">*</span></label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><input type="number" name="weight" id="cp_pweight" min="0.1" max="500" step="0.1" required value="{{ $kg($q['weightKg']) }}"></div>
+                        </div>
+                    </div>
+                    <div class="small text-danger cp-place-error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
+                    <button type="submit" class="cp-search-btn" id="cp_parcel_search_btn">{{ trans('lang.cp_find_traveller') }}</button>
+                </form>
+            </div>
+            @endif
             <div class="cp-pane" id="cp_pane_publish">
                 <p class="mb-2"><strong>{{ trans('lang.cp_publish_title') }}</strong></p>
                 <p class="text-muted mb-0">{{ trans('lang.cp_publish_text') }}</p>
             </div>
         </div>
 
+        @if ($isParcel)
+        <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_travellers_found', ['n' => count($results)]) : trans('lang.cp_next_travellers') }}</h5>
+        <div id="cp_results">
+            @forelse ($results as $r)
+                @php
+                    $ride = $r['ride'];
+                    $pts = CarpoolShop::points($ride);
+                    $code = strtoupper((string)($ride['currency'] ?? ''));
+                    $url = route('carpool.ride', ['id' => $r['id'], 'mode' => 'parcel', 'from' => $r['pickup'], 'to' => $r['dropoff'], 'weight' => $kg($q['weightKg'])]);
+                @endphp
+                <a href="{{ $url }}" class="cp-ride cp-parcel-ride">
+                    <div class="d-flex justify-content-between align-items-start" style="gap:12px">
+                        <div>
+                            <div class="cp-time">{{ CarpoolShop::display($ride['departureAt'], 'H:i') }} <small class="text-muted font-weight-normal">{{ CarpoolShop::display($ride['departureAt'], 'D d M Y') }}</small></div>
+                            <div class="cp-route mt-1">{{ $pts[$r['pickup']]['name'] }} <i class="fa fa-long-arrow-right"></i> {{ $pts[$r['dropoff']]['name'] }}</div>
+                            <div class="small text-muted mt-1">{{ trans('lang.cp_kg_free', ['kg' => $kg(CarpoolShop::parcelFreeKg($ride))]) }} · {{ RealEstateShop::price($r['pricePerKg'], $currencies[$code] ?? [], $code) }} / kg</div>
+                        </div>
+                        <div class="text-right"><div class="cp-price">{{ RealEstateShop::price($r['price'], $currencies[$code] ?? [], $code) }}</div><div class="small text-muted">{{ trans('lang.cp_for_kg', ['kg' => $kg($q['weightKg'])]) }}</div></div>
+                    </div>
+                </a>
+            @empty
+                <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_no_traveller_found') : trans('lang.cp_no_traveller_yet') }}</div>
+            @endforelse
+        </div>
+        @else
         <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
         <div id="cp_results">
             @forelse ($results as $r)
@@ -121,13 +181,14 @@
                 <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_none_found') : trans('lang.cp_none_yet') }}</div>
             @endforelse
         </div>
+        @endif
     </div>
 </div>
 @include('layouts.footer')
 <script>
 (function () {
     /* Google places (loaded by the footer): the chosen place's name and coordinates; typing again clears them. */
-    var pairs = [['cp_from', 'cp_from_lat', 'cp_from_lng'], ['cp_to', 'cp_to_lat', 'cp_to_lng']];
+    var pairs = [['cp_from', 'cp_from_lat', 'cp_from_lng'], ['cp_to', 'cp_to_lat', 'cp_to_lng'], ['cp_pfrom', 'cp_pfrom_lat', 'cp_pfrom_lng'], ['cp_pto', 'cp_pto_lat', 'cp_pto_lng']];
     pairs.forEach(function (p) {
         var input = document.getElementById(p[0]);
         if (input) { input.addEventListener('input', function () { document.getElementById(p[1]).value = ''; document.getElementById(p[2]).value = ''; }); }
@@ -156,14 +217,16 @@
             document.querySelectorAll('.cp-pane').forEach(function (p) { p.classList.toggle('active', p.id === t.getAttribute('data-pane')); });
         });
     });
-    var form = document.getElementById('cpSearch');
-    if (form) {
+    [['cpSearch', pairs.slice(0, 2), 'cp_place_error'], ['cpParcelSearch', pairs.slice(2), null]].forEach(function (f) {
+        var form = document.getElementById(f[0]);
+        if (!form) { return; }
         form.addEventListener('submit', function (e) {
-            var bad = pairs.some(function (p) { return document.getElementById(p[0]).value.trim() !== '' && document.getElementById(p[1]).value === ''; });
-            document.getElementById('cp_place_error').style.display = bad ? '' : 'none';
+            var bad = f[1].some(function (p) { var i = document.getElementById(p[0]); return i && i.value.trim() !== '' && document.getElementById(p[1]).value === ''; });
+            var msg = f[2] ? document.getElementById(f[2]) : form.querySelector('.cp-place-error');
+            if (msg) { msg.style.display = bad ? '' : 'none'; }
             if (bad) { e.preventDefault(); }
         });
-    }
+    });
 })();
 </script>
 @include('layouts.nav')

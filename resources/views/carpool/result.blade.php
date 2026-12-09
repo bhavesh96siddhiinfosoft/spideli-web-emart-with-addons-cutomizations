@@ -19,8 +19,9 @@
 <body>
     <div class="box">
         <div class="icon {{ $ok ? 'ok' : 'ko' }}">{{ $ok ? '✓' : '!' }}</div>
-        <h1>{{ $ok ? trans('lang.cp_booked_title') : trans('lang.cp_not_booked_title') }}</h1>
+        <h1>{{ $ok ? ($title ?? trans('lang.cp_booked_title')) : trans('lang.cp_not_booked_title') }}</h1>
         <p id="cp_message">{{ $message }}</p>
+        @if (!empty($code))<p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#222;margin:12px 0 4px" id="cp_code">{{ $code }}</p><p class="small">{{ trans('lang.cp_parcel_code_help') }}</p>@endif
         <a href="{{ route('carpool.my-trips') }}">{{ trans('lang.cp_my_trips') }}</a>
         <a href="{{ url('/') }}">{{ trans('lang.provider_sub_home') }}</a>
     </div>
