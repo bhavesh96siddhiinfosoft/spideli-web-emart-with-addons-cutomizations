@@ -9,43 +9,91 @@
     use App\Services\RealEstateShop;
     $today = (new DateTimeImmutable('now', new DateTimeZone(config('app.timezone'))))->format('Y-m-d');
 @endphp
+{{-- Layout of the search (user, 9 Dec): Poolmate's web booking block (its home's hero + search card with the
+     "Find a ride" / "Publish a ride" tabs), in Spideli's colours; publishing stays in the app (D5). --}}
 <style>
-    .cp-search { background: #fff; border: 1px solid #eef0f3; border-radius: 16px; padding: 16px; margin-top: 24px; }
-    .cp-search .form-control, .cp-search .btn { height: 42px; }
+    .cp-hero { background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.6)), url('{{ asset('images/carpool/hero-banner.jpg') }}') center / cover no-repeat;
+        color: #fff; text-align: center; padding: 64px 16px 120px; }
+    .cp-hero h1 { font-size: 36px; font-weight: 700; line-height: 1.25; margin: 0 auto 14px; max-width: 800px; color: #fff; }
+    .cp-hero p { font-size: 17px; max-width: 600px; margin: 0 auto; color: #fff !important; opacity: .92; }
+    .cp-card { background: #fff; border-radius: 16px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -2px rgba(0,0,0,.05); padding: 24px 46px 32px; margin-top: -92px; position: relative; }
+    .cp-tabs { display: flex; border-bottom: 1px solid #e9ecf5; margin-bottom: 24px; }
+    .cp-tab { flex: 1; background: none; border: 0; padding: 14px 16px; font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: #596780; cursor: pointer; position: relative; }
+    .cp-tab.active { color: var(--ev-accent); }
+    .cp-tab.active:after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ev-accent); }
+    .cp-tab:focus { outline: none; }
+    .cp-pane { display: none; }
+    .cp-pane.active { display: block; }
+    .cp-card label { display: block; font-weight: 500; color: #3d4453; margin-bottom: 12px; }
+    .cp-icon { position: relative; }
+    .cp-icon svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: #596780; pointer-events: none; }
+    .cp-icon input, .cp-icon select { display: block; width: 100%; height: 52px; padding: 12px 14px 12px 46px; border: 1px solid #c3d4e9; border-radius: 6px; font-size: 15px; color: #14142b; background: #fff; }
+    .cp-icon input:focus, .cp-icon select:focus { outline: none; border-color: var(--ev-accent); }
+    .cp-search-btn { background: var(--ev-accent); color: #fff; border: 0; border-radius: 4px; padding: 12px 25px; font-weight: 600; margin-top: 24px; }
+    .cp-search-btn:hover { opacity: .9; }
     .cp-ride { display: block; background: #fff; border: 1px solid #eef0f3; border-radius: 16px; padding: 16px; margin-bottom: 12px; color: #14142b; }
     .cp-ride:hover { border-color: var(--ev-accent); text-decoration: none; color: #14142b; }
     .cp-time { font-weight: 700; font-size: 18px; }
     .cp-route { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
     .cp-route i { color: var(--ev-accent); }
     .cp-price { font-weight: 700; font-size: 18px; color: var(--ev-accent); white-space: nowrap; }
+    @media (max-width: 768px) { .cp-hero { padding: 40px 16px 90px; } .cp-hero h1 { font-size: 26px; } .cp-card { padding: 16px; margin-top: -60px; } }
 </style>
 <div class="siddhi-popular">
-    <div class="container py-4">
-        <h3 class="font-weight-bold mb-1">{{ trans('lang.cp_find_title') }}</h3>
-        <p class="text-muted mb-0">{{ trans('lang.cp_find_text') }}</p>
-        @if ($error)<div class="alert alert-danger mt-3">{{ $error }}</div>@endif
-        <form method="GET" action="{{ url('/') }}" class="cp-search" id="cpSearch">
-            <div class="form-row">
-                <div class="col-md-4 mb-2">
-                    <input type="text" class="form-control" id="cp_from" name="fromName" maxlength="120" autocomplete="off" value="{{ $q['from']['name'] ?? '' }}" placeholder="{{ trans('lang.cp_leaving_from') }}" aria-label="{{ trans('lang.cp_leaving_from') }}">
-                    <input type="hidden" name="fromLat" id="cp_from_lat" value="{{ $q['from']['latitude'] ?? '' }}"><input type="hidden" name="fromLng" id="cp_from_lng" value="{{ $q['from']['longitude'] ?? '' }}">
-                </div>
-                <div class="col-md-4 mb-2">
-                    <input type="text" class="form-control" id="cp_to" name="toName" maxlength="120" autocomplete="off" value="{{ $q['to']['name'] ?? '' }}" placeholder="{{ trans('lang.cp_going_to') }}" aria-label="{{ trans('lang.cp_going_to') }}">
-                    <input type="hidden" name="toLat" id="cp_to_lat" value="{{ $q['to']['latitude'] ?? '' }}"><input type="hidden" name="toLng" id="cp_to_lng" value="{{ $q['to']['longitude'] ?? '' }}">
-                </div>
-                <div class="col-md-2 col-7 mb-2"><input type="date" class="form-control" name="date" id="cp_date" min="{{ $today }}" value="{{ $q['date'] }}" aria-label="{{ trans('lang.cp_date') }}"></div>
-                <div class="col-md-1 col-3 mb-2">
-                    <select name="seats" class="form-control" aria-label="{{ trans('lang.cp_seats') }}">
-                        @for ($s = 1; $s <= CarpoolShop::MAX_SEATS; $s++)<option value="{{ $s }}" {{ $q['seats'] === $s ? 'selected' : '' }}>{{ $s }}</option>@endfor
-                    </select>
-                </div>
-                <div class="col-md-1 col-2 mb-2"><button type="submit" class="btn btn-primary btn-block" aria-label="{{ trans('lang.cp_search') }}"><i class="feather-search"></i></button></div>
+    <section class="cp-hero">
+        <h1>{{ trans('lang.cp_hero_title_1') }}<br>{{ trans('lang.cp_hero_title_2') }}</h1>
+        <p>{{ trans('lang.cp_find_text') }}</p>
+    </section>
+    <div class="container pb-4">
+        <div class="cp-card" id="cp_card">
+            <div class="cp-tabs" role="tablist">
+                <button type="button" class="cp-tab active" data-pane="cp_pane_find" role="tab">{{ trans('lang.cp_find_title') }}</button>
+                <button type="button" class="cp-tab" data-pane="cp_pane_publish" role="tab">{{ trans('lang.cp_publish_tab') }}</button>
             </div>
-            <div class="small text-danger" id="cp_place_error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
-        </form>
+            <div class="cp-pane active" id="cp_pane_find">
+                @if ($error)<div class="alert alert-danger">{{ $error }}</div>@endif
+                <form method="GET" action="{{ url('/') }}" id="cpSearch">
+                    <div class="form-row">
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_from">{{ trans('lang.cp_leaving_from') }}<span class="text-danger">*</span></label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 6.9 8 11.7z"/></svg>
+                                <input type="text" id="cp_from" name="fromName" maxlength="120" autocomplete="off" required value="{{ $q['from']['name'] ?? '' }}" placeholder="{{ trans('lang.cp_enter_from') }}">
+                            </div>
+                            <input type="hidden" name="fromLat" id="cp_from_lat" value="{{ $q['from']['latitude'] ?? '' }}"><input type="hidden" name="fromLng" id="cp_from_lng" value="{{ $q['from']['longitude'] ?? '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_to">{{ trans('lang.cp_going_to') }}<span class="text-danger">*</span></label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 6.9 8 11.7z"/></svg>
+                                <input type="text" id="cp_to" name="toName" maxlength="120" autocomplete="off" required value="{{ $q['to']['name'] ?? '' }}" placeholder="{{ trans('lang.cp_enter_to') }}">
+                            </div>
+                            <input type="hidden" name="toLat" id="cp_to_lat" value="{{ $q['to']['latitude'] ?? '' }}"><input type="hidden" name="toLng" id="cp_to_lng" value="{{ $q['to']['longitude'] ?? '' }}">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_date">{{ trans('lang.cp_date') }}</label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><input type="date" name="date" id="cp_date" min="{{ $today }}" value="{{ $q['date'] }}"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="cp_seats_q">{{ trans('lang.cp_seats') }}</label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                <select name="seats" id="cp_seats_q">
+                                    @for ($s = 1; $s <= CarpoolShop::MAX_SEATS; $s++)<option value="{{ $s }}" {{ $q['seats'] === $s ? 'selected' : '' }}>{{ trans('lang.cp_seat_n', ['n' => $s]) }}</option>@endfor
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="small text-danger" id="cp_place_error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
+                    <button type="submit" class="cp-search-btn" id="cp_search_btn">{{ trans('lang.cp_search_rides') }}</button>
+                </form>
+            </div>
+            <div class="cp-pane" id="cp_pane_publish">
+                <p class="mb-2"><strong>{{ trans('lang.cp_publish_title') }}</strong></p>
+                <p class="text-muted mb-0">{{ trans('lang.cp_publish_text') }}</p>
+            </div>
+        </div>
 
-        <h5 class="font-weight-bold mt-4 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
+        <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
         <div id="cp_results">
             @forelse ($results as $r)
                 @php
@@ -73,7 +121,6 @@
                 <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_none_found') : trans('lang.cp_none_yet') }}</div>
             @endforelse
         </div>
-        <p class="small text-muted mt-3">{{ trans('lang.cp_publish_in_app') }}</p>
     </div>
 </div>
 @include('layouts.footer')
@@ -103,6 +150,12 @@
             });
         });
     }, 500);
+    document.querySelectorAll('.cp-tab').forEach(function (t) {   // the two tabs, as Poolmate's
+        t.addEventListener('click', function () {
+            document.querySelectorAll('.cp-tab').forEach(function (x) { x.classList.toggle('active', x === t); });
+            document.querySelectorAll('.cp-pane').forEach(function (p) { p.classList.toggle('active', p.id === t.getAttribute('data-pane')); });
+        });
+    });
     var form = document.getElementById('cpSearch');
     if (form) {
         form.addEventListener('submit', function (e) {

@@ -1689,4 +1689,14 @@ return [
     'cp_pref_smoking_fine' => 'La cigarette ne me dérange pas',
     'cp_pref_smoking_breaks_ok' => 'Pauses cigarette hors de la voiture acceptées',
     'cp_pref_smoking_no' => 'Non-fumeur, s\'il vous plaît',
+    // Carpool search in the Poolmate web layout (user, 9 Dec)
+    'cp_hero_title_1' => 'Trouvez le trajet idéal',
+    'cp_hero_title_2' => 'Rapide, simple, fiable',
+    'cp_publish_tab' => 'Publier un trajet',
+    'cp_enter_from' => 'Lieu de départ',
+    'cp_enter_to' => 'Lieu d\'arrivée',
+    'cp_seat_n' => 'Place :n',
+    'cp_search_rides' => 'Rechercher',
+    'cp_publish_title' => 'Vous conduisez ? Publiez votre trajet dans l\'application Spideli.',
+    'cp_publish_text' => 'Dans l\'application : votre itinéraire et vos arrêts, la date et l\'heure, vos places et votre prix. Les passagers réservent et paient sur Spideli ; vous êtes payé sur votre portefeuille Spideli après le trajet, moins la commission.',
 ];

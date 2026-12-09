@@ -1706,4 +1706,14 @@ return [
     'cp_pref_smoking_fine' => 'I\'m fine with smoking',
     'cp_pref_smoking_breaks_ok' => 'Cigarette breaks outside the car are ok',
     'cp_pref_smoking_no' => 'No smoking, please',
+    // Carpool search in the Poolmate web layout (user, 9 Dec)
+    'cp_hero_title_1' => 'Find Your Perfect Ride Match',
+    'cp_hero_title_2' => 'Fast, Easy, Reliable',
+    'cp_publish_tab' => 'Publish a ride',
+    'cp_enter_from' => 'Enter pickup location',
+    'cp_enter_to' => 'Enter drop location',
+    'cp_seat_n' => 'Seat :n',
+    'cp_search_rides' => 'Search rides',
+    'cp_publish_title' => 'You drive? Publish your ride in the Spideli app.',
+    'cp_publish_text' => 'In the app: your route and stop-overs, the date and time, your seats and your price. Passengers book and pay on Spideli; you are paid in your Spideli wallet after the ride, minus the commission.',
 ];

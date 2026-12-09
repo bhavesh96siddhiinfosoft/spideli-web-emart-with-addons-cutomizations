@@ -1521,4 +1521,14 @@ return [
     'cp_pref_smoking_fine' => 'لا مانع لدي من التدخين',
     'cp_pref_smoking_breaks_ok' => 'استراحات التدخين خارج السيارة مقبولة',
     'cp_pref_smoking_no' => 'ممنوع التدخين من فضلك',
+    // Carpool search in the Poolmate web layout (user, 9 Dec)
+    'cp_hero_title_1' => 'ابحث عن رحلتك المثالية',
+    'cp_hero_title_2' => 'سريعة، سهلة، موثوقة',
+    'cp_publish_tab' => 'نشر رحلة',
+    'cp_enter_from' => 'أدخل موقع الاستلام',
+    'cp_enter_to' => 'أدخل موقع التسليم',
+    'cp_seat_n' => 'مقعد :n',
+    'cp_search_rides' => 'ابحث عن الرحلات',
+    'cp_publish_title' => 'هل تقود؟ انشر رحلتك في تطبيق Spideli.',
+    'cp_publish_text' => 'في التطبيق: مسارك ومحطات التوقف، التاريخ والوقت، مقاعدك وسعرك. يحجز الركاب ويدفعون عبر Spideli، وتُدفع لك المستحقات في محفظتك على Spideli بعد الرحلة بعد خصم العمولة.',
 ];
