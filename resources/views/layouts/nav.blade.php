@@ -40,6 +40,10 @@
                 {{-- Real Estate: the client's requests (visit, rent, buy) --}}
                 <li><a href="{{route('re.my-requests')}}"><i class="fa fa-home mr-2"></i> {{trans('lang.re_my_requests')}}</a>
                 </li>
+            @elseif(@$_COOKIE['service_type'] == "Carpool Service")
+                {{-- Carpool (OF3 a): the customer's bookings --}}
+                <li><a href="{{route('carpool.my-trips')}}"><i class="fa fa-car mr-2"></i> {{trans('lang.cp_my_trips')}}</a>
+                </li>
             @else
                 <li><a href="{{route('my_order')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}</a>
                 </li>

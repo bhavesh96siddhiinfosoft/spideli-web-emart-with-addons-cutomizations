@@ -87,6 +87,10 @@ class HomeController extends Controller
             return app(RealEstateShopController::class)->home(request());
         }
 
+        if ($serviceType === 'Carpool Service') {   // Carpool (OF3 a): find a ride, from the server
+            return app(CarpoolShopController::class)->home(request());
+        }
+
         if (!isset(self::HOME_VIEWS[$serviceType])) {
             return view('home_page.coming_soon_home');
         }

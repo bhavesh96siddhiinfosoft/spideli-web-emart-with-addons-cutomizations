@@ -164,6 +164,13 @@ Route::get('real-estate/estimate/checkout/{id}/done', [App\Http\Controllers\Real
 Route::get('real-estate/estimate/checkout/{id}/failed', [App\Http\Controllers\RealEstateEstimateController::class, 'failed'])->where('id', 'rec_[0-9]+_[a-z0-9]{10}')->name('re.estimate.failed');
 Route::get('real-estate/estimate/{agencyId}', [App\Http\Controllers\RealEstateEstimateController::class, 'show'])->where('agencyId', '[A-Za-z0-9_-]{1,64}')->name('re.estimate.show');
 Route::post('real-estate/estimate/{agencyId}', [App\Http\Controllers\RealEstateEstimateController::class, 'pay'])->where('agencyId', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.estimate.pay');
+// Carpool (OF3 a, user 9 Dec): find a ride, book and pay seats (wallet or the region's gateways), My trips; publishing stays in the app.
+Route::get('carpool/ride/{id}', [App\Http\Controllers\CarpoolShopController::class, 'ride'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('carpool.ride');
+Route::post('carpool/ride/{id}/book', [App\Http\Controllers\CarpoolShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.book');
+Route::get('carpool/checkout/{id}/done', [App\Http\Controllers\CarpoolShopController::class, 'done'])->where('id', 'cpc_[0-9]+_[a-z0-9]{10}')->name('carpool.done');
+Route::get('carpool/checkout/{id}/failed', [App\Http\Controllers\CarpoolShopController::class, 'failed'])->where('id', 'cpc_[0-9]+_[a-z0-9]{10}')->name('carpool.failed');
+Route::get('my-trips', [App\Http\Controllers\CarpoolShopController::class, 'myTrips'])->name('carpool.my-trips');
+Route::post('my-trips/{id}/cancel', [App\Http\Controllers\CarpoolShopController::class, 'cancel'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.cancel');
 
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');
