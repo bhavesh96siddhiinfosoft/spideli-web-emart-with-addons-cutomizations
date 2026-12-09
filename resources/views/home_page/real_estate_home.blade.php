@@ -39,6 +39,11 @@
             @if ($error)
                 <div class="alert alert-danger mt-4">{{ $error }}</div>
             @endif
+            {{-- the paid estimate (user, 9 Dec): a client asks an agency to estimate their property --}}
+            <div class="d-flex flex-wrap align-items-center justify-content-between mt-4 p-3" style="background:#fff;border:1px solid #eef0f3;border-radius:16px;gap:10px" id="re_estimate_box">
+                <div><strong>{{ trans('lang.re_est_title') }}</strong><div class="small text-muted">{{ trans('lang.re_est_teaser') }}</div></div>
+                <a href="{{ route('re.estimate') }}" class="btn btn-outline-primary" id="re_estimate_btn"><i class="fa fa-calculator mr-1"></i> {{ trans('lang.re_est_button') }}</a>
+            </div>
             {{-- the search (RE3: rent or buy, type, city, price, bedrooms) --}}
             <form method="GET" action="{{ url('/') }}" class="re-search" id="reSearch">
                 <div class="re-tabs mb-2">

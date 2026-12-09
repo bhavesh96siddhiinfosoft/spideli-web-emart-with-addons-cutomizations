@@ -124,6 +124,9 @@ class RealEstateShop extends ProviderSubscription
                 $rows[$id]['property'] = ['title' => (string)($p['title'] ?? ''), 'city' => (string)($p['city'] ?? ''),
                     'photo' => (string)(is_array($p['photos'] ?? null) && $p['photos'] ? reset($p['photos']) : ''), 'published' => ($p['status'] ?? '') === 'published'];
             }
+            if (($r['kind'] ?? '') === 'estimate' && preg_match(self::DOC_ID, (string)($r['agencyId'] ?? ''))) {
+                $rows[$id]['agencyName'] = (string)((self::get('re_agencies/' . $r['agencyId']) ?: [])['name'] ?? '');   // the paid estimate's agency
+            }
         }
         uasort($rows, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
         return $rows;
@@ -219,7 +222,8 @@ class RealEstateShop extends ProviderSubscription
         if (!$r || ($r['clientId'] ?? '') !== (string)$customerId) {
             throw new \RuntimeException(trans('lang.re_request_unknown'));
         }
-        if (($r['status'] ?? '') !== 'new') {
+        if (($r['status'] ?? '') !== 'new' || ($r['kind'] ?? '') === 'estimate') {
+            // a paid estimate is not cancelled: the agency answers it, or the client is refunded (user, 9 Dec)
             throw new \RuntimeException(trans('lang.re_request_cannot_cancel'));
         }
         $res = self::http()->post(self::base() . ':commit', ['writes' => [[

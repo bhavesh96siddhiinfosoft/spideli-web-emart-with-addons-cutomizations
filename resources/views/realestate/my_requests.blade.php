@@ -1,11 +1,11 @@
 @include('layouts.app')
 @include('layouts.header')
 @include('events._styles')
-{{-- Real Estate: the customer's requests (visit, rent, buy), with the answer of the owner or the agency; Cancel while
-     a request is still new. --}}
+{{-- Real Estate: the customer's requests (visit, rent, buy, and the paid estimate), with the answer of the owner or the
+     agency; Cancel while a request is still new (not a paid estimate: the agency answers it, or the client is refunded). --}}
 @php
     use App\Services\RealEstateShop;
-    $badge = ['new' => 'warning', 'in_progress' => 'info', 'visit_planned' => 'primary', 'done' => 'success', 'refused' => 'danger', 'cancelled' => 'secondary'];
+    $badge = ['new' => 'warning', 'in_progress' => 'info', 'visit_planned' => 'primary', 'done' => 'success', 'refused' => 'danger', 'cancelled' => 'secondary', 'expired' => 'dark'];
 @endphp
 <div class="siddhi-popular">
     <div class="container py-5">
@@ -15,7 +15,9 @@
         @forelse ($rows as $id => $r)
             @php
                 $st = array_key_exists($r['status'] ?? '', $badge) ? $r['status'] : 'new';
-                $kind = in_array($r['kind'] ?? '', RealEstateShop::KINDS, true) ? $r['kind'] : 'visit';
+                $kind = in_array($r['kind'] ?? '', array_merge(RealEstateShop::KINDS, ['estimate']), true) ? $r['kind'] : 'visit';
+                $isEstimate = $kind === 'estimate';
+                $pay = in_array($r['paymentStatus'] ?? '', ['paid', 'refunded', 'settled'], true) ? $r['paymentStatus'] : '';
                 $cur = strtoupper((string)($r['currency'] ?? ''));
                 $ans = is_array($r['answer'] ?? null) ? $r['answer'] : [];
                 $prop = $r['property'] ?? [];
@@ -26,7 +28,8 @@
                     <div class="flex-grow-1">
                         <div class="mb-1"><span class="badge badge-{{ $badge[$st] }}">{{ trans('lang.re_req_' . $st) }}</span> <span class="spd-ev-cat mb-0">{{ trans('lang.re_kind_' . $kind) }}</span></div>
                         <h6 class="font-weight-bold mb-1">
-                            @if (!empty($prop['published']))<a href="{{ route('re.property', $r['propertyId']) }}">{{ $prop['title'] ?? '' }}</a>@else{{ $prop['title'] ?? '' }}@endif
+                            @if ($isEstimate){{ trans('lang.re_est_with', ['agency' => $r['agencyName'] ?? '']) }}
+                            @elseif (!empty($prop['published']))<a href="{{ route('re.property', $r['propertyId']) }}">{{ $prop['title'] ?? '' }}</a>@else{{ $prop['title'] ?? '' }}@endif
                         </h6>
                         <div class="small text-muted">{{ $prop['city'] ?? '' }} · {{ trans('lang.re_sent_on') }} {{ ($r['createdAt'] ?? null) instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($r['createdAt'])->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y, H:i') : '' }}</div>
                         @if (!empty($r['preferredSlots']) && is_array($r['preferredSlots']))
@@ -35,16 +38,24 @@
                         @if (isset($r['offeredPrice']) && is_numeric($r['offeredPrice']))
                             <div class="small mt-1">{{ trans('lang.re_offered_price') }}: {{ RealEstateShop::price($r['offeredPrice'], $currencies[$cur] ?? [], $cur) }}</div>
                         @endif
+                        @if ($isEstimate)
+                            @php $of = is_array($r['estimateOf'] ?? null) ? $r['estimateOf'] : []; @endphp
+                            <div class="small mt-1 re-est-info">{{ trim(($of['address'] ?? '') . (!empty($of['address']) && !empty($of['city']) ? ', ' : '') . ($of['city'] ?? '')) }}</div>
+                            <div class="small mt-1">{{ trans('lang.re_est_paid_amount') }}: {{ RealEstateShop::price($r['price'] ?? null, $currencies[$cur] ?? [], $cur) }}
+                                @if ($pay !== '')<span class="badge badge-{{ ['paid' => 'info', 'refunded' => 'secondary', 'settled' => 'success'][$pay] }} ml-1 re-est-pay">{{ trans('lang.re_est_pay_' . $pay) }}</span>@endif</div>
+                            @if ($pay === 'paid' && ($r['answerBy'] ?? null) instanceof DateTimeInterface)<div class="small text-muted">{{ trans('lang.re_est_answer_by', ['date' => DateTimeImmutable::createFromInterface($r['answerBy'])->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y')]) }}</div>@endif
+                        @endif
                         @if (!empty($r['message']) && is_string($r['message']))<div class="small text-muted mt-1" style="white-space:pre-line">{{ $r['message'] }}</div>@endif
                         @if ($ans)
                             <div class="mt-2 p-2" style="background:var(--ev-accent-soft);border-radius:10px">
                                 <strong class="small d-block">{{ trans('lang.re_answer') }}</strong>
                                 @if (!empty($ans['text']) && is_string($ans['text']))<div class="small" style="white-space:pre-line">{{ $ans['text'] }}</div>@endif
+                                @if (isset($ans['estimateMin'], $ans['estimateMax']) && is_numeric($ans['estimateMin']) && is_numeric($ans['estimateMax']))<div class="small re-est-range">{{ trans('lang.re_est_range') }}: {{ RealEstateShop::price($ans['estimateMin'], $currencies[$cur] ?? [], $cur) }} – {{ RealEstateShop::price($ans['estimateMax'], $currencies[$cur] ?? [], $cur) }}</div>@endif
                                 @if (($ans['visitAt'] ?? null) instanceof DateTimeInterface)<div class="small">{{ trans('lang.re_visit_at') }}: {{ $ans['visitAt']->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y, H:i') }}</div>@endif
                             </div>
                         @endif
                     </div>
-                    @if ($st === 'new')
+                    @if ($st === 'new' && !$isEstimate)
                         <form method="POST" action="{{ route('re.cancel', $id) }}" class="ml-auto re-cancel-form" onsubmit="return confirm({{ json_encode(trans('lang.re_cancel_confirm')) }})">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-outline-danger">{{ trans('lang.re_cancel') }}</button>
