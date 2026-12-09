@@ -1608,4 +1608,16 @@ return [
     're_kind_estimate' => 'Estimate',
     're_req_expired' => 'No answer in time (refunded)',
     're_est_pay' => 'Pay :amount',
+    // Real Estate estimate photos (user, 9 Dec)
+    're_est_photos' => 'Photos of the property',
+    're_est_photos_max' => 'up to :n',
+    're_est_photos_help' => 'Optional. JPG, PNG or WEBP, 8 MB at most each. They help the agency estimate the price.',
+    're_est_photo_uploading' => 'Uploading the photo…',
+    're_est_photo_failed' => 'The photo could not be uploaded. Please try again.',
+    're_est_photo_type' => 'Only JPG, PNG or WEBP photos.',
+    're_est_photo_size' => 'A photo is larger than 8 MB.',
+    're_est_photo_wait' => 'Please wait until the photos are uploaded.',
+    're_est_photo_remove' => 'Remove the photo',
+    're_est_err_photo' => 'A photo could not be read: please add it again.',
+    're_est_err_photos_max' => 'At most :n photos.',
 ];

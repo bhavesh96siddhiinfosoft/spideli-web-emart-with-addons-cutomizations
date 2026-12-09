@@ -1423,4 +1423,16 @@ return [
     're_kind_estimate' => 'تقييم',
     're_req_expired' => 'لم يتم الرد في الوقت (مُسترد)',
     're_est_pay' => 'ادفع :amount',
+    // Real Estate estimate photos (user, 9 Dec)
+    're_est_photos' => 'صور العقار',
+    're_est_photos_max' => 'حتى :n',
+    're_est_photos_help' => 'اختياري. JPG أو PNG أو WEBP، بحد أقصى 8 ميغابايت لكل صورة. تساعد الوكالة على تقدير السعر.',
+    're_est_photo_uploading' => 'جارٍ رفع الصورة…',
+    're_est_photo_failed' => 'تعذّر رفع الصورة. يرجى المحاولة مرة أخرى.',
+    're_est_photo_type' => 'صور JPG أو PNG أو WEBP فقط.',
+    're_est_photo_size' => 'إحدى الصور أكبر من 8 ميغابايت.',
+    're_est_photo_wait' => 'يرجى الانتظار حتى يكتمل رفع الصور.',
+    're_est_photo_remove' => 'إزالة الصورة',
+    're_est_err_photo' => 'تعذّرت قراءة إحدى الصور: يرجى إضافتها مرة أخرى.',
+    're_est_err_photos_max' => ':n صور كحد أقصى.',
 ];

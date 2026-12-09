@@ -41,6 +41,8 @@
                         @if ($isEstimate)
                             @php $of = is_array($r['estimateOf'] ?? null) ? $r['estimateOf'] : []; @endphp
                             <div class="small mt-1 re-est-info">{{ trim(($of['address'] ?? '') . (!empty($of['address']) && !empty($of['city']) ? ', ' : '') . ($of['city'] ?? '')) }}</div>
+                            @php $ofPhotos = array_values(array_filter((array)($of['photos'] ?? []), function ($u) { return is_string($u) && preg_match(\App\Services\RealEstateEstimate::PHOTO, $u); })); @endphp
+                            @if ($ofPhotos)<div class="d-flex flex-wrap mt-1 re-est-photos" style="gap:6px">@foreach ($ofPhotos as $u)<a href="{{ $u }}" target="_blank" rel="noopener"><img src="{{ $u }}" alt="" style="width:56px;height:42px;object-fit:cover;border-radius:6px"></a>@endforeach</div>@endif
                             <div class="small mt-1">{{ trans('lang.re_est_paid_amount') }}: {{ RealEstateShop::price($r['price'] ?? null, $currencies[$cur] ?? [], $cur) }}
                                 @if ($pay !== '')<span class="badge badge-{{ ['paid' => 'info', 'refunded' => 'secondary', 'settled' => 'success'][$pay] }} ml-1 re-est-pay">{{ trans('lang.re_est_pay_' . $pay) }}</span>@endif</div>
                             @if ($pay === 'paid' && ($r['answerBy'] ?? null) instanceof DateTimeInterface)<div class="small text-muted">{{ trans('lang.re_est_answer_by', ['date' => DateTimeImmutable::createFromInterface($r['answerBy'])->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y')]) }}</div>@endif

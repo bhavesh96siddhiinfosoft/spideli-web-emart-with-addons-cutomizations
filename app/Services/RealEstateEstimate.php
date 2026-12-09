@@ -25,6 +25,9 @@ class RealEstateEstimate extends ProviderSubscription
     const FLOW = 'realestate_estimate';
     const CHECKOUT_ID = '/^rec_[0-9]+_[a-z0-9]{10}$/';
     const DOC = '/^[A-Za-z0-9_-]{1,64}$/';
+    /** Estimate photos (user, 9 Dec): Firebase Storage links uploaded from the form, at most 6. */
+    const PHOTO = '#^https://firebasestorage\.googleapis\.com/[^\s"<>]+$#';
+    const MAX_PHOTOS = 6;
 
     /* ------------------------------------------------------------ the agencies and the offer */
 
@@ -150,8 +153,24 @@ class RealEstateEstimate extends ProviderSubscription
             }
             return $whole ? (int)$v : (floor((float)$v) == (float)$v ? (int)$v : round((float)$v, 2));
         };
+        $photos = [];
+        foreach ((array)($in['photos'] ?? []) as $u) {
+            if (!is_string($u) || $u === '') {
+                continue;
+            }
+            if (strlen($u) > 1000 || !preg_match(self::PHOTO, $u)) {
+                $e[] = trans('lang.re_est_err_photo');
+                continue;
+            }
+            if (!in_array($u, $photos, true)) {
+                $photos[] = $u;
+            }
+        }
+        if (count($photos) > self::MAX_PHOTOS) {
+            $e[] = trans('lang.re_est_err_photos_max', ['n' => self::MAX_PHOTOS]);
+        }
         $of = ['typeId' => $typeId, 'city' => $city, 'address' => $address, 'area' => $num('area', false), 'landArea' => $num('landArea', false),
-            'bedrooms' => $num('bedrooms', true), 'photos' => []];
+            'bedrooms' => $num('bedrooms', true), 'photos' => array_slice($photos, 0, self::MAX_PHOTOS)];
         return [$of, mb_substr(trim((string)($in['message'] ?? '')), 0, 1000), array_values(array_unique($e))];
     }
 
