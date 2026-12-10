@@ -34,16 +34,18 @@ class CarpoolShopController extends Controller
         try {
             $section = CarpoolShop::section($sectionId);
             $user = Auth::check() ? (CarpoolShop::get('users/' . $this->customerId()) ?: null) : null;
+            // the parcel tab's item types are needed in BOTH modes: the page opens on "Find a ride" and the "Send a parcel"
+            // tab is switched in the browser (user, 10 Dec: the item type list was empty)
+            $parcel = $section ? CarpoolShop::parcelSettings($section) : null;
+            $parcelOn = $parcel && $parcel['enabled'];
+            $categories = $parcelOn ? CarpoolShop::parcelCategories($parcel) : [];
             if ($q['mode'] === 'parcel') {   // OF3 b, the Quishiba way: the trips with item types, and the senders' requests
                 $results = $section ? CarpoolShop::searchParcels($sectionId, $q) : [];
-                $parcel = $section ? CarpoolShop::parcelSettings($section) : null;
-                $categories = $parcel ? CarpoolShop::parcelCategories($parcel) : [];
                 $requests = $section ? CarpoolShop::openRequests($sectionId) : [];
                 $people = CarpoolShop::peopleOf(array_merge(array_map(function ($r) { return (string)($r['ride']['driverId'] ?? ''); }, $results), array_column($requests, 'senderId')));
             } else {
                 $results = $section ? CarpoolShop::search($sectionId, $q, $user) : [];
             }
-            $parcelOn = $section && CarpoolShop::parcelSettings($section)['enabled'];
         } catch (\Throwable $e) {
             Log::warning('Carpool home: ' . $e->getMessage());
             $error = trans('lang.cp_read_error');

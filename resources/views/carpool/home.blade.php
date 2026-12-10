@@ -33,6 +33,9 @@
     .cp-icon input:focus, .cp-icon select:focus { outline: none; border-color: var(--ev-accent); }
     .cp-search-btn { background: var(--ev-accent); color: #fff; border: 0; border-radius: 4px; padding: 12px 25px; font-weight: 600; margin-top: 24px; }
     .cp-search-btn:hover { opacity: .9; }
+    /* "Post a shipping request": the same size as the search button, outlined (user, 10 Dec) */
+    .cp-outline-btn { display: inline-block; background: #fff; color: var(--ev-accent) !important; border: 2px solid var(--ev-accent); border-radius: 4px; padding: 10px 23px; font-weight: 600; margin: 24px 0 0 10px; line-height: 1.5; vertical-align: top; }
+    .cp-outline-btn:hover { background: var(--ev-accent); color: #fff !important; text-decoration: none; }
     .cp-ride { display: block; background: #fff; border: 1px solid #eef0f3; border-radius: 16px; padding: 16px; margin-bottom: 12px; color: #14142b; }
     .cp-ride:hover { border-color: var(--ev-accent); text-decoration: none; color: #14142b; }
     .cp-time { font-weight: 700; font-size: 18px; }
@@ -140,7 +143,7 @@
                     </div>
                     <div class="small text-danger cp-place-error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
                     <button type="submit" class="cp-search-btn" id="cp_parcel_search_btn">{{ trans('lang.cp_find_traveller') }}</button>
-                    <a href="{{ route('carpool.requests.new') }}" class="btn btn-link mt-4 ml-2" id="cp_post_request">{{ trans('lang.cp_post_request') }}</a>
+                    <a href="{{ route('carpool.requests.new') }}" class="cp-outline-btn" id="cp_post_request"><i class="fa fa-plus mr-1"></i> {{ trans('lang.cp_post_request') }}</a>
                 </form>
             </div>
             @endif
