@@ -1808,4 +1808,11 @@ return [
     'cp_offer_withdrawn' => 'Retirée',
     // Carpool: View more shipping requests (user, 10 Dec)
     'cp_view_more' => 'Voir plus',
+    // Carpool: the shipping request form in cards, the region badge (user, 10 Dec)
+    'cp_req_route' => 'Itinéraire',
+    'cp_req_dates' => 'Dates',
+    'cp_req_parcel_details' => 'Détails du colis',
+    'cp_req_receiver' => 'Destinataire',
+    'cp_req_region_help' => 'Votre région (celle de votre compte) : votre demande est montrée aux voyageurs de cette région, dans sa devise.',
+    'cp_err_no_region' => 'La région de votre compte ne propose pas encore les colis en covoiturage : une demande d\'envoi ne peut pas être publiée.',
 ];

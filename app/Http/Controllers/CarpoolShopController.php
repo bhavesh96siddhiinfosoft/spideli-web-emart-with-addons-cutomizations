@@ -302,11 +302,15 @@ class CarpoolShopController extends Controller
             return $this->result(false, trans('lang.cp_ride_unavailable'));
         }
         $categories = CarpoolShop::parcelCategories($parcel);
-        $units = [];
+        $units = $maxKg = $icons = [];
         foreach ($categories as $cid => $t) {
             $units[$cid] = CarpoolShop::unitOf($parcel, $cid);
+            $maxKg[$cid] = CarpoolShop::maxKgOf($parcel, $cid);
+            $icons[$cid] = CarpoolShop::iconOf($parcel, $cid);
         }
-        return view('carpool.request_new', ['categories' => $categories, 'units' => $units, 'regions' => CarpoolShop::sectionRegions($section),
+        // the customer's region, shown (not chosen), and its dial code for the receiver's phone (user, 10 Dec)
+        $region = CarpoolShop::userRegion(CarpoolShop::get('users/' . $this->customerId()) ?: null, $section);
+        return view('carpool.request_new', ['categories' => $categories, 'units' => $units, 'maxKg' => $maxKg, 'icons' => $icons, 'region' => $region,
             'errors_list' => session('cp_errors', [])]);
     }
 

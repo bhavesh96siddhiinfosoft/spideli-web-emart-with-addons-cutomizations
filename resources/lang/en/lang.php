@@ -1825,4 +1825,11 @@ return [
     'cp_offer_withdrawn' => 'Withdrawn',
     // Carpool: View more shipping requests (user, 10 Dec)
     'cp_view_more' => 'View more',
+    // Carpool: the shipping request form in cards, the region badge (user, 10 Dec)
+    'cp_req_route' => 'Route',
+    'cp_req_dates' => 'Dates',
+    'cp_req_parcel_details' => 'Parcel details',
+    'cp_req_receiver' => 'Receiver',
+    'cp_req_region_help' => 'Your region (from your account): your request is shown to travellers there, priced in its currency.',
+    'cp_err_no_region' => 'Your account\'s region does not offer carpool parcels yet, so a shipping request cannot be posted.',
 ];

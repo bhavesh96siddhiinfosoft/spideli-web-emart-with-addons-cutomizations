@@ -583,7 +583,7 @@ class CarpoolShop extends ProviderSubscription
     public static function parcelDetails(array $in)
     {
         $e = [];
-        $contents = mb_substr(trim((string)($in['contents'] ?? '')), 0, 300);
+        $contents = mb_substr(trim(preg_replace("/\r\n?/", "\n", (string)($in['contents'] ?? ''))), 0, 500);
         if ($contents === '') {
             $e[] = trans('lang.cp_err_contents');
         }
@@ -701,6 +701,64 @@ class CarpoolShop extends ProviderSubscription
         return $out;
     }
 
+    /** The dial code of a country (ISO code, e.g. IN -> 91), from the site's country list (public/countriesdata.json); '' unknown. */
+    public static function dialCode($iso)
+    {
+        static $map = null;
+        if ($map === null) {
+            $map = [];
+            $list = json_decode((string)@file_get_contents(public_path('countriesdata.json')), true);
+            foreach (is_array($list) ? $list : [] as $c) {
+                if (is_array($c) && preg_match('/^[A-Z]{2}$/', (string)($c['code'] ?? '')) && preg_match('/^[0-9]{1,4}$/', (string)($c['phoneCode'] ?? ''))) {
+                    $map[$c['code']] = (string)$c['phoneCode'];
+                }
+            }
+        }
+        return $map[strtoupper((string)$iso)] ?? '';
+    }
+
+    /**
+     * The signed-in customer's region for a shipping request (user, 10 Dec: shown, not chosen): one of the Carpool section's
+     * regions that the customer belongs to (users.regionIds), else the one of their country (users.countryISOCode = the
+     * region's countryCode); null when none. ['id', 'name', 'currency', 'country' (ISO), 'dialCode' (e.g. "91")].
+     */
+    public static function userRegion(array $user = null, array $section = null)
+    {
+        if (!$user || !$section) {
+            return null;
+        }
+        $regions = self::sectionRegions($section);
+        $pick = null;
+        foreach ((array)($user['regionIds'] ?? []) as $rid) {
+            if (is_string($rid) && isset($regions[$rid])) {
+                $pick = $rid;
+                break;
+            }
+        }
+        $docs = [];
+        if ($pick === null) {
+            $iso = strtoupper((string)($user['countryISOCode'] ?? ''));
+            foreach (array_keys($regions) as $rid) {
+                $docs[$rid] = self::get('regions/' . $rid) ?: [];
+                if ($iso !== '' && strtoupper((string)($docs[$rid]['countryCode'] ?? '')) === $iso) {
+                    $pick = $rid;
+                    break;
+                }
+            }
+        }
+        if ($pick === null) {
+            return null;
+        }
+        $doc = $docs[$pick] ?? (self::get('regions/' . $pick) ?: []);
+        $country = strtoupper((string)($doc['countryCode'] ?? ''));
+        $dial = self::dialCode($country);
+        if ($dial === '' && preg_match('/^\+?([0-9]{1,4})$/', (string)($user['countryCode'] ?? ''), $m)) {
+            $dial = $m[1];   // the region has no country: the customer's own dial code
+        }
+        [$code] = self::regionCurrency($pick);
+        return ['id' => $pick, 'name' => $regions[$pick], 'currency' => $code, 'country' => $country, 'dialCode' => $dial];
+    }
+
     /**
      * A sender posts a request (D24): from, to (places), the date window, the item type and quantity, the contents, the
      * receiver, an optional budget. Returns the request id, or [errors].
@@ -741,17 +799,26 @@ class CarpoolShop extends ProviderSubscription
         } elseif ($qty === null) {
             $e[] = trans('lang.cp_qty_invalid', ['max' => self::qtyText($u['unit'] === 'kg' ? self::maxKgOf($parcel, $cid) : 50, $u['unit'], $u['bagKg'])]);
         }
+        // the region is the customer's (not chosen); the receiver's phone gets the region's dial code (user, 10 Dec)
+        $region = self::userRegion(preg_match(self::DOC, (string)$customerId) ? (self::get('users/' . $customerId) ?: null) : null, $section);
+        $raw = trim((string)($in['receiverPhone'] ?? ''));
+        if ($region && $region['dialCode'] !== '' && strpos($raw, '+' . $region['dialCode']) === 0) {
+            $raw = substr($raw, strlen($region['dialCode']) + 1);   // typed with its "+code" anyway: not twice
+        }
+        $digits = preg_replace('/[^0-9]/', '', $raw);
+        if ($region && $region['dialCode'] !== '') {
+            $in['receiverPhone'] = $digits !== '' && strlen($digits) >= 5 && strlen($digits) <= 14 ? '+' . $region['dialCode'] . ' ' . $digits : 'bad';
+        }
         [$contents, $receiver, $de] = self::parcelDetails($in);
         $e = array_merge($e, $de);
-        $regions = self::sectionRegions($section);
-        $rid = isset($regions[(string)($in['regionId'] ?? '')]) ? (string)$in['regionId'] : (string)array_key_first($regions);
-        [$code] = self::regionCurrency($rid);
+        $rid = $region ? $region['id'] : '';
+        [$code] = $rid !== '' ? self::regionCurrency($rid) : [''];
         $budget = trim((string)($in['budget'] ?? ''));
         if ($budget !== '' && (!is_numeric($budget) || $budget <= 0 || $budget > 100000000)) {
             $e[] = trans('lang.cp_err_budget');
         }
         if ($rid === '' || $code === '') {
-            $e[] = trans('lang.cp_ride_unavailable');
+            $e[] = trans('lang.cp_err_no_region');
         }
         if ($e) {
             return array_values(array_unique($e));

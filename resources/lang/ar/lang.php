@@ -1640,4 +1640,11 @@ return [
     'cp_offer_withdrawn' => 'مسحوب',
     // Carpool: View more shipping requests (user, 10 Dec)
     'cp_view_more' => 'عرض المزيد',
+    // Carpool: the shipping request form in cards, the region badge (user, 10 Dec)
+    'cp_req_route' => 'المسار',
+    'cp_req_dates' => 'التواريخ',
+    'cp_req_parcel_details' => 'تفاصيل الطرد',
+    'cp_req_receiver' => 'المستلم',
+    'cp_req_region_help' => 'منطقتك (من حسابك): يُعرض طلبك على المسافرين فيها وبعملتها.',
+    'cp_err_no_region' => 'منطقة حسابك لا تقدم بعد طرود مشاركة الرحلات، لذا لا يمكن نشر طلب إرسال.',
 ];

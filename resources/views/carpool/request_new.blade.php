@@ -1,60 +1,106 @@
 @include('layouts.app')
 @include('layouts.header')
 @include('events._styles')
-{{-- Carpool parcels the Quishiba way (user, 10 Dec; D24): a sender posts what they need to send; travellers going that way
-     make offers on their rides; the sender accepts one and pays it. --}}
+{{-- Carpool parcels (user, 10 Dec; D24): a sender posts what they need to send; travellers going that way make offers on
+     their rides; the sender accepts one and pays it. Laid out as the reference's "Create a Search" (cards: route, dates,
+     parcel, receiver); the region is the signed-in customer's (a badge, not a choice) and the receiver's phone takes its
+     dial code (fixed); what is in the parcel is a text area (user, 10 Dec). --}}
 @php
     use App\Services\CarpoolShop;
     $today = (new DateTimeImmutable('now', new DateTimeZone(config('app.timezone'))))->format('Y-m-d');
+    $kg = function ($n) { return rtrim(rtrim(number_format((float)$n, 1, '.', ''), '0'), '.'); };
 @endphp
+<style>
+    .cpr-bar { background: #f7f8fa; border-bottom: 1px solid #eceef3; }
+    .cpr-bar h3 { font-weight: 700; }
+    .cpr-back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: #1f2433; font-size: 20px; }
+    .cpr-card { background: #fff; border: 1px solid #e9ecf5; border-radius: 16px; padding: 22px 24px 8px; margin-bottom: 18px; }
+    .cpr-card h5 { font-weight: 600; font-size: 17px; margin-bottom: 16px; }
+    .cpr-card h5 i { color: var(--ev-accent); width: 20px; }
+    .cpr-card label { font-weight: 600; font-size: 14px; }
+    .cpr-card .form-control { background: #f7f8fa; border: 1px solid #e3e6ee; border-radius: 10px; min-height: 46px; }
+    .cpr-card textarea.form-control { min-height: 96px; }
+    .cpr-icon { position: relative; }
+    .cpr-icon > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ev-accent); }
+    .cpr-icon > .form-control { padding-left: 40px; }
+    .cpr-region { display: inline-flex; align-items: center; gap: 6px; background: #eef0f5; color: #3d4457; border-radius: 20px; padding: 5px 14px; font-size: 14px; font-weight: 600; cursor: default; }
+    .cpr-phone { display: flex; }
+    .cpr-phone .cpr-dial { display: flex; align-items: center; padding: 0 14px; background: #eef0f5; border: 1px solid #e3e6ee; border-right: 0; border-radius: 10px 0 0 10px; font-weight: 600; color: #3d4457; }
+    .cpr-phone .form-control { border-radius: 0 10px 10px 0; }
+    .cpr-submit { border-radius: 12px; padding: 13px; font-weight: 600; font-size: 16px; }
+</style>
+<div class="cpr-bar mb-4">
+    <div class="container py-3 position-relative text-center" style="max-width:1000px">
+        <a href="{{ url('/') . '?mode=parcel&tab=requests' }}" class="cpr-back" title="{{ trans('lang.cp_back_to_search') }}"><i class="fa fa-arrow-left"></i></a>
+        <h3 class="mb-0">{{ trans('lang.cp_post_request') }}</h3>
+    </div>
+</div>
 <div class="siddhi-popular">
-    <div class="container py-4" style="max-width:820px">
-        <a href="{{ url('/') . '?mode=parcel&tab=requests' }}" class="small"><i class="fa fa-arrow-left"></i> {{ trans('lang.cp_back_to_search') }}</a>
-        <h3 class="font-weight-bold mt-2 mb-1">{{ trans('lang.cp_post_request') }}</h3>
-        <p class="text-muted">{{ trans('lang.cp_post_request_help') }}</p>
+    <div class="container pb-5" style="max-width:1000px">
+        <p class="text-muted text-center">{{ trans('lang.cp_post_request_help') }}</p>
         @if ($errors_list)<div class="alert alert-danger" id="cp_errors"><ul class="mb-0">@foreach ($errors_list as $m)<li>{{ $m }}</li>@endforeach</ul></div>@endif
-        <form method="POST" action="{{ route('carpool.requests.store') }}" class="spd-ev-panel" id="cpRequestForm">
+        @if (!$region)
+            <div class="alert alert-warning" id="cp_no_region">{{ trans('lang.cp_err_no_region') }}</div>
+        @else
+        <form method="POST" action="{{ route('carpool.requests.store') }}" id="cpRequestForm">
             @csrf
-            <div class="form-row">
-                <div class="form-group col-md-6"><label for="cp_rfrom">{{ trans('lang.cp_parcel_from') }} <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id="cp_rfrom" name="fromName" maxlength="120" autocomplete="off" required value="{{ old('fromName') }}" placeholder="{{ trans('lang.cp_enter_from') }}">
+            {{-- Route --}}
+            <div class="cpr-card">
+                <div class="d-flex justify-content-between align-items-start flex-wrap" style="gap:8px">
+                    <h5><i class="fa fa-map-marker"></i> {{ trans('lang.cp_req_route') }}</h5>
+                    <span class="cpr-region" id="cp_rregion" title="{{ trans('lang.cp_req_region_help') }}"><i class="fa fa-globe"></i> {{ trans('lang.cp_region') }}: {{ $region['name'] }}</span>
+                </div>
+                <div class="form-group"><label for="cp_rfrom">{{ trans('lang.cp_parcel_from') }} <span class="text-danger">*</span></label>
+                    <div class="cpr-icon"><i class="fa fa-map-marker"></i><input type="text" class="form-control" id="cp_rfrom" name="fromName" maxlength="120" autocomplete="off" required value="{{ old('fromName') }}" placeholder="{{ trans('lang.cp_enter_from') }}"></div>
                     <input type="hidden" name="fromLat" id="cp_rfrom_lat" value="{{ old('fromLat') }}"><input type="hidden" name="fromLng" id="cp_rfrom_lng" value="{{ old('fromLng') }}"></div>
-                <div class="form-group col-md-6"><label for="cp_rto">{{ trans('lang.cp_parcel_to') }} <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id="cp_rto" name="toName" maxlength="120" autocomplete="off" required value="{{ old('toName') }}" placeholder="{{ trans('lang.cp_enter_to') }}">
+                <div class="form-group"><label for="cp_rto">{{ trans('lang.cp_parcel_to') }} <span class="text-danger">*</span></label>
+                    <div class="cpr-icon"><i class="fa fa-map-marker"></i><input type="text" class="form-control" id="cp_rto" name="toName" maxlength="120" autocomplete="off" required value="{{ old('toName') }}" placeholder="{{ trans('lang.cp_enter_to') }}"></div>
                     <input type="hidden" name="toLat" id="cp_rto_lat" value="{{ old('toLat') }}"><input type="hidden" name="toLng" id="cp_rto_lng" value="{{ old('toLng') }}"></div>
+                <div class="small text-danger mb-3" id="cp_rplace_error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
             </div>
-            <div class="form-row">
-                <div class="form-group col-md-6"><label for="cp_rd1">{{ trans('lang.cp_needed_from') }} <span class="text-danger">*</span></label>
-                    <input type="date" class="form-control" id="cp_rd1" name="dateFrom" min="{{ $today }}" required value="{{ old('dateFrom') }}"></div>
-                <div class="form-group col-md-6"><label for="cp_rd2">{{ trans('lang.cp_needed_until') }} <span class="text-danger">*</span></label>
-                    <input type="date" class="form-control" id="cp_rd2" name="dateTo" min="{{ $today }}" required value="{{ old('dateTo') }}"></div>
+            {{-- Dates --}}
+            <div class="cpr-card">
+                <h5><i class="fa fa-calendar"></i> {{ trans('lang.cp_req_dates') }}</h5>
+                <div class="form-row">
+                    <div class="form-group col-md-6"><label for="cp_rd1">{{ trans('lang.cp_needed_from') }} <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="cp_rd1" name="dateFrom" min="{{ $today }}" required value="{{ old('dateFrom') }}"></div>
+                    <div class="form-group col-md-6"><label for="cp_rd2">{{ trans('lang.cp_needed_until') }} <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control" id="cp_rd2" name="dateTo" min="{{ $today }}" required value="{{ old('dateTo') }}"></div>
+                </div>
             </div>
-            <div class="form-row">
-                <div class="form-group col-md-6"><label for="cp_rtype">{{ trans('lang.cp_parcel_item_type') }} <span class="text-danger">*</span></label>
+            {{-- Parcel details --}}
+            <div class="cpr-card">
+                <h5><i class="fa fa-cube"></i> {{ trans('lang.cp_req_parcel_details') }}</h5>
+                <div class="form-group"><label for="cp_rcontents">{{ trans('lang.cp_parcel_contents') }} <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="cp_rcontents" name="contents" maxlength="500" rows="3" required placeholder="{{ trans('lang.cp_parcel_contents_ph') }}">{{ old('contents') }}</textarea></div>
+                <div class="form-group"><label for="cp_rtype">{{ trans('lang.cp_parcel_item_type') }} <span class="text-danger">*</span></label>
                     <select class="form-control" id="cp_rtype" name="categoryId" required>
                         <option value="">{{ trans('lang.cp_choose') }}</option>
-                        @foreach ($categories as $cid => $ct)<option value="{{ $cid }}" data-unit="{{ $units[$cid]['unit'] }}" {{ old('categoryId') === $cid ? 'selected' : '' }}>{{ $ct }} ({{ trans('lang.cp_per_' . $units[$cid]['unit']) }}{{ $units[$cid]['unit'] === 'bag' ? ', ' . rtrim(rtrim(number_format((float)$units[$cid]['bagKg'], 1, '.', ''), '0'), '.') . ' kg' : '' }})</option>@endforeach
+                        @foreach ($categories as $cid => $ct)<option value="{{ $cid }}" data-unit="{{ $units[$cid]['unit'] }}" data-max="{{ $units[$cid]['unit'] === 'kg' ? $kg($maxKg[$cid]) : '' }}" {{ old('categoryId') === $cid ? 'selected' : '' }}>{{ $ct }} ({{ trans('lang.cp_per_' . $units[$cid]['unit']) }}{{ $units[$cid]['unit'] === 'bag' ? ', ' . $kg($units[$cid]['bagKg']) . ' kg' : '' }}{{ $units[$cid]['unit'] === 'kg' ? ', max ' . $kg($maxKg[$cid]) . ' kg' : '' }})</option>@endforeach
                     </select></div>
-                <div class="form-group col-md-3"><label for="cp_rqty">{{ trans('lang.cp_quantity') }} <span class="text-danger">*</span></label>
-                    <input type="number" class="form-control" id="cp_rqty" name="quantity" min="0.1" max="500" step="0.1" required value="{{ old('quantity', 1) }}"></div>
-                <div class="form-group col-md-3"><label for="cp_rbudget">{{ trans('lang.cp_req_budget') }}</label>
-                    <input type="number" class="form-control" id="cp_rbudget" name="budget" min="0" step="any" value="{{ old('budget') }}" placeholder="{{ trans('lang.cp_optional') }}"></div>
+                <div class="form-row">
+                    <div class="form-group col-md-6"><label for="cp_rqty">{{ trans('lang.cp_quantity') }} <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="cp_rqty" name="quantity" min="0.1" max="500" step="0.1" required value="{{ old('quantity', 1) }}"></div>
+                    <div class="form-group col-md-6"><label for="cp_rbudget">{{ trans('lang.cp_req_budget') }}@if ($region['currency'] !== '') ({{ $region['currency'] }})@endif</label>
+                        <input type="number" class="form-control" id="cp_rbudget" name="budget" min="0" step="any" value="{{ old('budget') }}" placeholder="{{ trans('lang.cp_optional') }}"></div>
+                </div>
             </div>
-            @if (count($regions) > 1)
-                <div class="form-group"><label for="cp_rregion">{{ trans('lang.cp_region') }}</label>
-                    <select class="form-control" id="cp_rregion" name="regionId">@foreach ($regions as $rid => $rn)<option value="{{ $rid }}" {{ old('regionId') === $rid ? 'selected' : '' }}>{{ $rn }}</option>@endforeach</select></div>
-            @endif
-            <div class="form-group"><label for="cp_rcontents">{{ trans('lang.cp_parcel_contents') }} <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="cp_rcontents" name="contents" maxlength="300" required value="{{ old('contents') }}" placeholder="{{ trans('lang.cp_parcel_contents_ph') }}"></div>
-            <div class="form-row">
-                <div class="form-group col-md-6"><label for="cp_rrname">{{ trans('lang.cp_receiver_name') }} <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id="cp_rrname" name="receiverName" maxlength="80" required value="{{ old('receiverName') }}"></div>
-                <div class="form-group col-md-6"><label for="cp_rrphone">{{ trans('lang.cp_receiver_phone') }} <span class="text-danger">*</span></label>
-                    <input type="tel" class="form-control" id="cp_rrphone" name="receiverPhone" maxlength="20" required pattern="\+?[0-9 ]{6,20}" value="{{ old('receiverPhone') }}"></div>
+            {{-- Receiver --}}
+            <div class="cpr-card">
+                <h5><i class="fa fa-user"></i> {{ trans('lang.cp_req_receiver') }}</h5>
+                <div class="form-row">
+                    <div class="form-group col-md-6"><label for="cp_rrname">{{ trans('lang.cp_receiver_name') }} <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="cp_rrname" name="receiverName" maxlength="80" required value="{{ old('receiverName') }}"></div>
+                    <div class="form-group col-md-6"><label for="cp_rrphone">{{ trans('lang.cp_receiver_phone') }} <span class="text-danger">*</span></label>
+                        <div class="cpr-phone">
+                            @if ($region['dialCode'] !== '')<span class="cpr-dial" id="cp_rdial" title="{{ trans('lang.cp_req_region_help') }}">+{{ $region['dialCode'] }}</span>@endif
+                            <input type="tel" class="form-control" id="cp_rrphone" name="receiverPhone" maxlength="16" required inputmode="numeric"
+                                   pattern="{{ $region['dialCode'] !== '' ? '[0-9 ]{5,16}' : '\+?[0-9 ]{6,20}' }}" value="{{ old('receiverPhone') }}"></div></div>
+                </div>
             </div>
-            <div class="small text-danger" id="cp_rplace_error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
-            <button type="submit" class="btn btn-primary btn-block" id="cp_request_btn">{{ trans('lang.cp_post_request') }}</button>
+            <button type="submit" class="btn btn-primary btn-block cpr-submit" id="cp_request_btn">{{ trans('lang.cp_post_request') }}</button>
         </form>
+        @endif
     </div>
 </div>
 @include('layouts.footer')
@@ -84,16 +130,19 @@
             });
         });
     }, 500);
-    /* kg to 0.1, items and bags whole */
+    /* kg to 0.1 up to the item type's maximum, items and bags whole */
     var type = document.getElementById('cp_rtype'), qty = document.getElementById('cp_rqty');
-    function step() { var o = type.options[type.selectedIndex], kg = !o || o.getAttribute('data-unit') === 'kg' || !o.value; qty.step = kg ? '0.1' : '1'; qty.min = kg ? '0.1' : '1'; }
+    function step() {
+        var o = type.options[type.selectedIndex], kg = !o || o.getAttribute('data-unit') === 'kg' || !o.value, max = o ? o.getAttribute('data-max') : '';
+        qty.step = kg ? '0.1' : '1'; qty.min = kg ? '0.1' : '1'; qty.max = kg && max ? max : (kg ? '500' : '50');
+    }
     if (type && qty) { type.addEventListener('change', step); step(); }
     var form = document.getElementById('cpRequestForm');
     if (form) {
         form.addEventListener('submit', function (e) {
             var bad = pairs.some(function (p) { return document.getElementById(p[1]).value === ''; });
             document.getElementById('cp_rplace_error').style.display = bad ? '' : 'none';
-            if (bad) { e.preventDefault(); }
+            if (bad) { e.preventDefault(); document.getElementById('cp_rfrom').focus(); }
         });
     }
 })();

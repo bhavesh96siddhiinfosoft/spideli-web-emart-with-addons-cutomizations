@@ -30,7 +30,7 @@
                 <span class="qs-pill">{{ $state === 'open' ? trans('lang.cp_searching') : trans('lang.cp_req_' . $state) }}</span>
                 @if ($ago !== null)<span class="small text-muted">{{ $ago <= 0 ? trans('lang.cp_posted_today') : trans('lang.cp_posted_days', ['n' => $ago]) }}</span>@endif
             </div>
-            <h4 class="font-weight-bold mb-3">{{ $req['contents'] ?? '' }}</h4>
+            <h4 class="font-weight-bold mb-3" style="white-space:pre-line">{{ $req['contents'] ?? '' }}</h4>
             <div class="d-flex align-items-center mb-3" style="gap:12px">
                 @if ($who['photo'] !== '')<img src="{{ $who['photo'] }}" alt="" class="qs-av">@else<span class="qs-av">{{ $who['initials'] }}</span>@endif
                 <strong style="font-size:18px">{{ $who['firstName'] }}</strong>
