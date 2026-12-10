@@ -164,6 +164,15 @@ Route::get('real-estate/estimate/checkout/{id}/done', [App\Http\Controllers\Real
 Route::get('real-estate/estimate/checkout/{id}/failed', [App\Http\Controllers\RealEstateEstimateController::class, 'failed'])->where('id', 'rec_[0-9]+_[a-z0-9]{10}')->name('re.estimate.failed');
 Route::get('real-estate/estimate/{agencyId}', [App\Http\Controllers\RealEstateEstimateController::class, 'show'])->where('agencyId', '[A-Za-z0-9_-]{1,64}')->name('re.estimate.show');
 Route::post('real-estate/estimate/{agencyId}', [App\Http\Controllers\RealEstateEstimateController::class, 'pay'])->where('agencyId', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.estimate.pay');
+// Real Estate RE5 (client, 10 Dec): the tenant's leases and monthly rent (accept, pay with the wallet or a gateway, declare paid outside)
+Route::get('my-rentals', [App\Http\Controllers\RealEstateRentController::class, 'index'])->name('re.rentals');
+Route::get('my-rentals/rent/{rentId}', [App\Http\Controllers\RealEstateRentController::class, 'rent'])->where('rentId', '[A-Za-z0-9_-]{1,64}')->name('re.rent');
+Route::post('my-rentals/rent/{rentId}/pay', [App\Http\Controllers\RealEstateRentController::class, 'pay'])->where('rentId', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rent.pay');
+Route::post('my-rentals/rent/{rentId}/declare', [App\Http\Controllers\RealEstateRentController::class, 'declare'])->where('rentId', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rent.declare');
+Route::get('my-rentals/{id}', [App\Http\Controllers\RealEstateRentController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('re.rentals.show');
+Route::post('my-rentals/{id}/answer', [App\Http\Controllers\RealEstateRentController::class, 'answer'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rentals.answer');
+Route::get('real-estate/rent/checkout/{id}/done', [App\Http\Controllers\RealEstateRentController::class, 'done'])->where('id', 'rrc_[0-9]+_[a-z0-9]{10}')->name('re.rent.done');
+Route::get('real-estate/rent/checkout/{id}/failed', [App\Http\Controllers\RealEstateRentController::class, 'failed'])->where('id', 'rrc_[0-9]+_[a-z0-9]{10}')->name('re.rent.failed');
 // Carpool (OF3 a, user 9 Dec): find a ride, book and pay seats (wallet or the region's gateways), My trips; publishing stays in the app.
 Route::get('carpool/ride/{id}', [App\Http\Controllers\CarpoolShopController::class, 'ride'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('carpool.ride');
 Route::post('carpool/ride/{id}/book', [App\Http\Controllers\CarpoolShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.book');

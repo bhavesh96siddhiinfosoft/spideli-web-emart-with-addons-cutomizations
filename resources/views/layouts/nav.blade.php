@@ -40,6 +40,9 @@
                 {{-- Real Estate: the client's requests (visit, rent, buy) --}}
                 <li><a href="{{route('re.my-requests')}}"><i class="fa fa-home mr-2"></i> {{trans('lang.re_my_requests')}}</a>
                 </li>
+                {{-- Real Estate RE5: the tenant's leases and rents --}}
+                <li><a href="{{route('re.rentals')}}"><i class="fa fa-key mr-2"></i> {{trans('lang.re_my_rentals')}}</a>
+                </li>
             @elseif(@$_COOKIE['service_type'] == "Carpool Service")
                 {{-- Carpool (OF3 a): the customer's bookings --}}
                 <li><a href="{{route('carpool.my-trips')}}"><i class="fa fa-car mr-2"></i> {{trans('lang.cp_my_trips')}}</a>
