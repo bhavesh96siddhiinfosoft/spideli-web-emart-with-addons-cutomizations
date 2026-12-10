@@ -171,6 +171,11 @@ Route::post('my-rentals/rent/{rentId}/pay', [App\Http\Controllers\RealEstateRent
 Route::post('my-rentals/rent/{rentId}/declare', [App\Http\Controllers\RealEstateRentController::class, 'declare'])->where('rentId', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rent.declare');
 Route::get('my-rentals/{id}', [App\Http\Controllers\RealEstateRentController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('re.rentals.show');
 Route::post('my-rentals/{id}/answer', [App\Http\Controllers\RealEstateRentController::class, 'answer'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rentals.answer');
+// RE5 repairs (R11): the tenant reports a repair or a complaint and follows the messages
+Route::post('my-rentals/{id}/report', [App\Http\Controllers\RealEstateRentController::class, 'report'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.rentals.report');
+Route::get('my-rentals/report/{ticketId}', [App\Http\Controllers\RealEstateRentController::class, 'ticket'])->where('ticketId', 'rtk_[0-9]+_[a-z0-9]{10}')->name('re.ticket');
+Route::post('my-rentals/report/{ticketId}/reply', [App\Http\Controllers\RealEstateRentController::class, 'ticketReply'])->where('ticketId', 'rtk_[0-9]+_[a-z0-9]{10}')->middleware('throttle:30,1')->name('re.ticket.reply');
+Route::post('my-rentals/report/{ticketId}/close', [App\Http\Controllers\RealEstateRentController::class, 'ticketClose'])->where('ticketId', 'rtk_[0-9]+_[a-z0-9]{10}')->middleware('throttle:20,1')->name('re.ticket.close');
 Route::get('real-estate/rent/checkout/{id}/done', [App\Http\Controllers\RealEstateRentController::class, 'done'])->where('id', 'rrc_[0-9]+_[a-z0-9]{10}')->name('re.rent.done');
 Route::get('real-estate/rent/checkout/{id}/failed', [App\Http\Controllers\RealEstateRentController::class, 'failed'])->where('id', 'rrc_[0-9]+_[a-z0-9]{10}')->name('re.rent.failed');
 // Carpool (OF3 a, user 9 Dec): find a ride, book and pay seats (wallet or the region's gateways), My trips; publishing stays in the app.

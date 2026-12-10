@@ -359,7 +359,10 @@ class RealEstateRentShop extends RealEstateEstimate
         }
         $rentId = (string)$c['rentId'];
         $reference = (string)($paid['reference'] ?? '');
-        return self::transact(function ($read) use ($id, $c, $tenantId, $rentId, $cur, $d, $amount, $byWallet, $reference) {
+        // D26: the repairs of this property that may be waiting (re-read and checked inside the transaction)
+        $before = self::get('re_rents/' . $rentId) ?: [];
+        $repairIds = preg_match(self::DOC, (string)($before['propertyId'] ?? '')) ? array_keys(EventShop::query('re_repairs', ['propertyId' => (string)$before['propertyId']], 500)) : [];
+        return self::transact(function ($read) use ($id, $c, $tenantId, $rentId, $cur, $d, $amount, $byWallet, $reference, $repairIds) {
             $docs = $read(['re_rent_checkouts/' . $id, 're_rents/' . $rentId, 're_leases/' . $c['leaseId'], 'users/' . $tenantId]);
             $now = $docs['re_rent_checkouts/' . $id];
             if (!$now) {
@@ -391,15 +394,50 @@ class RealEstateRentShop extends RealEstateEstimate
             $section = $x['sections/' . ($lease['sectionId'] ?? '')] ?? null;
             $s = self::split($amount, $lease, $agency, $mandate, $section, $cur);
 
-            $payees = [];
-            if ($s['agencyPaid']) {
+            // D26 (user, 10 Dec): approved repairs the agency paid are taken from the owner's share and paid to the agency
+            $repairs = [];
+            if ($s['ownerPaid'] && $repairIds && preg_match(self::DOC, $agencyId) && preg_match(self::DOC, (string)($rent['ownerId'] ?? ''))) {
+                $waiting = [];
+                foreach ($read(array_map(function ($x) { return 're_repairs/' . $x; }, $repairIds)) as $path => $r) {
+                    if ($r && ($r['status'] ?? '') === 'approved' && (float)($r['remaining'] ?? 0) > 0 && (string)($r['agencyId'] ?? '') === $agencyId
+                        && (string)($r['ownerId'] ?? '') === (string)$rent['ownerId'] && (string)($r['propertyId'] ?? '') === (string)($rent['propertyId'] ?? '')) {
+                        $waiting[] = $r + ['id' => substr($path, strlen('re_repairs/'))];
+                    }
+                }
+                usort($waiting, function ($x, $y) { return self::ts($x['approvedAt'] ?? null) <=> self::ts($y['approvedAt'] ?? null) ?: strcmp($x['id'], $y['id']); });
+                $left = $s['ownerShare'];
+                foreach ($waiting as $r) {
+                    if ($left <= 0) {
+                        break;
+                    }
+                    $take = round(min((float)$r['remaining'], $left), $d);
+                    if ($take > 0) {
+                        $repairs[] = [$r, $take];
+                        $left = round($left - $take, $d);
+                    }
+                }
+            }
+            $repairTotal = round(array_sum(array_map(function ($x) { return $x[1]; }, $repairs)), $d);
+            $ownerShare = round($s['ownerShare'] - $repairTotal, $d);
+
+            // what each person is paid: [uid => [role, [[suffix, amount, note], ...]]]
+            $pay = [];
+            $period = (string)($rent['period'] ?? '');
+            if ($s['agencyPaid'] || $repairTotal > 0) {
                 $holder = (string)($agency['authorId'] ?? '');
-                $payees['agency'] = [$holder, $s['agencyShare'], 'a', 'agency'];
+                $lines = [];
+                if ($s['agencyPaid']) {
+                    $lines[] = ['a', $s['agencyShare'], ($s['ownerPaid'] ? 'Real Estate rent management fee ' : 'Real Estate rent ') . $period];
+                }
+                if ($repairTotal > 0) {
+                    $lines[] = ['r', $repairTotal, 'Real Estate repair reimbursement ' . $period];
+                }
+                $pay[$holder] = ['agency', $lines];
             }
-            if ($s['ownerPaid']) {
-                $payees['owner'] = [(string)$lease['ownerId'], $s['ownerShare'], 'o', 'driver'];
+            if ($ownerShare > 0) {
+                $pay[(string)$lease['ownerId']] = ['owner', [['o', $ownerShare, 'Real Estate rent ' . $period]]];
             }
-            $uids = array_values(array_filter(array_map(function ($p) { return $p[0]; }, $payees), function ($u) { return preg_match(self::DOC, $u); }));
+            $uids = array_values(array_filter(array_keys($pay), function ($u) { return preg_match(self::DOC, (string)$u); }));
             $users = $uids ? $read(array_map(function ($u) { return 'users/' . $u; }, $uids)) : [];
             $writes = [];
             $tenant = $docs['users/' . $tenantId];
@@ -413,25 +451,38 @@ class RealEstateRentShop extends RealEstateEstimate
                 }
                 $writes[] = self::setField('users/' . $tenantId, 'wallet_amount', self::money($balance - $amount, $d));
                 $writes[] = self::create('wallet/' . $rentId . '_t', ['id' => $rentId . '_t', 'user_id' => (string)$tenantId, 'amount' => self::money($amount, $d),
-                    'isTopUp' => false, 'note' => 'Real Estate rent ' . (string)($rent['period'] ?? ''), 'payment_method' => 'Wallet', 'payment_status' => 'success',
+                    'isTopUp' => false, 'note' => 'Real Estate rent ' . $period, 'payment_method' => 'Wallet', 'payment_status' => 'success',
                     'transactionUser' => 'user', 'serviceType' => RealEstateShop::FLAG, 'order_id' => $rentId], ['date']);
             }
-            foreach ($payees as $who => [$uid, $share, $suffix, $tu]) {
+            foreach ($pay as $uid => [$who, $lines]) {
+                $uid = (string)$uid;
                 $u = $users['users/' . $uid] ?? null;
                 if (!$u || $uid === (string)$tenantId || ($who === 'agency' && ($u['role'] ?? '') !== 'agency')) {
                     throw new \RuntimeException(trans('lang.re_rent_no_payee'));
                 }
-                $writes[] = self::setField('users/' . $uid, 'wallet_amount', self::money(self::number($u['wallet_amount'] ?? 0) + $share, $d));
-                $writes[] = self::create('wallet/' . $rentId . '_' . $suffix, ['id' => $rentId . '_' . $suffix, 'user_id' => $uid, 'amount' => self::money($share, $d),
-                    'isTopUp' => true, 'note' => ($who === 'agency' && $s['ownerPaid'] ? 'Real Estate rent management fee ' : 'Real Estate rent ') . (string)($rent['period'] ?? ''),
-                    'payment_method' => 'Real Estate rent', 'payment_status' => 'success', 'transactionUser' => $tu, 'serviceType' => RealEstateShop::FLAG,
-                    'order_id' => $rentId], ['date']);
+                $total = round(array_sum(array_map(function ($l) { return $l[1]; }, $lines)), $d);
+                $writes[] = self::setField('users/' . $uid, 'wallet_amount', self::money(self::number($u['wallet_amount'] ?? 0) + $total, $d));
+                foreach ($lines as [$suffix, $share, $note]) {
+                    $writes[] = self::create('wallet/' . $rentId . '_' . $suffix, ['id' => $rentId . '_' . $suffix, 'user_id' => $uid, 'amount' => self::money($share, $d),
+                        'isTopUp' => true, 'note' => $note, 'payment_method' => 'Real Estate rent', 'payment_status' => 'success',
+                        'transactionUser' => $who === 'agency' ? 'agency' : 'driver', 'serviceType' => RealEstateShop::FLAG, 'order_id' => $rentId], ['date']);
+                }
+            }
+            $now2 = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $repairLines = [];
+            foreach ($repairs as [$r, $take]) {
+                $remaining = round(max(0.0, (float)$r['remaining'] - $take), $d);
+                $ded = is_array($r['deductions'] ?? null) ? array_values($r['deductions']) : [];
+                $ded[] = ['rentId' => $rentId, 'period' => $period, 'amount' => self::money($take, $d), 'via' => 'spideli', 'at' => $now2];
+                $writes[] = self::update('re_repairs/' . $r['id'], ['remaining' => self::money($remaining, $d), 'deductions' => $ded, 'status' => $remaining > 0 ? 'approved' : 'settled']
+                    + ($remaining > 0 ? [] : ['settledAt' => $now2]), ['updatedAt']);
+                $repairLines[] = ['repairId' => $r['id'], 'title' => (string)($r['title'] ?? ''), 'amount' => self::money($take, $d), 'via' => 'spideli'];
             }
             $method = (string)$c['method'];
             $writes[] = self::update('re_rents/' . $rentId, ['status' => 'paid', 'paidVia' => 'spideli', 'paymentMethod' => $method, 'paymentReference' => $reference,
                 'checkoutId' => $id, 'split' => ['commission' => self::money($s['commission'], $d), 'agencyShare' => self::money($s['agencyShare'], $d),
-                    'ownerShare' => self::money($s['ownerShare'], $d), 'rate' => ['type' => $s['rate']['type'], 'commission' => $s['rate']['commission']],
-                    'feePercent' => $s['feePercent']]], ['paidAt', 'updatedAt']);
+                    'ownerShare' => self::money($ownerShare, $d), 'rate' => ['type' => $s['rate']['type'], 'commission' => $s['rate']['commission']],
+                    'feePercent' => $s['feePercent'], 'repairs' => self::money($repairTotal, $d)]] + ($repairLines ? ['repairs' => $repairLines] : []), ['paidAt', 'updatedAt']);
             $writes[] = self::update('re_rent_checkouts/' . $id, ['status' => 'completed', 'paymentReference' => $reference], ['completedAt']);
             return ['writes' => $writes, 'result' => array_merge($now, ['status' => 'completed', 'period' => (string)($rent['period'] ?? ''),
                 'propertyTitle' => (string)($rent['propertyTitle'] ?? $lease['propertyTitle'] ?? '')])];
@@ -496,6 +547,166 @@ class RealEstateRentShop extends RealEstateEstimate
             }
             return ['writes' => [self::update('re_rents/' . $rentId, $fields + ['status' => 'declared', 'declaredBy' => 'tenant', 'rejectReason' => ''],
                 ['declaredAt', 'updatedAt'])], 'result' => true];
+        });
+    }
+
+    /* ------------------------------------------------------------ repairs and complaints (RE5, R11) */
+
+    const TICKET_ID = '/^rtk_[0-9]+_[a-z0-9]{10}$/';
+    const TICKET_KINDS = ['repair', 'complaint'];
+    const TICKET_STATUSES = ['open', 'in_progress', 'solved', 'closed'];
+    const TICKET_PHOTOS = 6;
+    const MESSAGE_PHOTOS = 4;
+
+    public static function ticketState(array $t)
+    {
+        return in_array($t['status'] ?? '', self::TICKET_STATUSES, true) ? $t['status'] : 'open';
+    }
+
+    /** The tenant's reports (of one lease when given), open ones first, then the newest: [id => ticket]. */
+    public static function tickets($tenantId, $leaseId = null)
+    {
+        if (!preg_match(self::DOC, (string)$tenantId)) {
+            return [];
+        }
+        $rows = EventShop::query('re_tickets', ['tenantId' => (string)$tenantId], 500);
+        if ($leaseId !== null) {
+            $rows = array_filter($rows, function ($t) use ($leaseId) { return (string)($t['leaseId'] ?? '') === (string)$leaseId; });
+        }
+        uasort($rows, function ($a, $b) {
+            $oa = (int)in_array(self::ticketState($a), ['open', 'in_progress'], true);
+            $ob = (int)in_array(self::ticketState($b), ['open', 'in_progress'], true);
+            return $ob <=> $oa ?: self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null);
+        });
+        return $rows;
+    }
+
+    /** One report of the tenant, or a RuntimeException. */
+    public static function ticket($id, $tenantId)
+    {
+        $t = preg_match(self::TICKET_ID, (string)$id) ? self::get('re_tickets/' . $id) : null;
+        if (!$t || (string)($t['tenantId'] ?? '') !== (string)$tenantId) {
+            throw new \RuntimeException(trans('lang.re_tk_unknown'));
+        }
+        return $t + ['id' => $id];
+    }
+
+    /** Storage photo links, checked: [links, error or null]. */
+    protected static function photos($list, $max)
+    {
+        $out = [];
+        $err = null;
+        foreach ((array)$list as $u) {
+            if (!is_string($u) || $u === '') {
+                continue;
+            }
+            if (strlen($u) > 1000 || !preg_match(self::PROOF, $u)) {
+                $err = trans('lang.re_tk_err_photo');
+                continue;
+            }
+            if (!in_array($u, $out, true)) {
+                $out[] = $u;
+            }
+        }
+        if (count($out) > $max) {
+            $err = trans('lang.re_tk_err_photos_max', ['n' => $max]);
+        }
+        return [array_slice($out, 0, $max), $err];
+    }
+
+    /** The report form: [fields, errors]. */
+    public static function ticketForm(array $in)
+    {
+        $e = [];
+        $kind = in_array($in['kind'] ?? '', self::TICKET_KINDS, true) ? $in['kind'] : '';
+        if ($kind === '') {
+            $e[] = trans('lang.re_tk_err_kind');
+        }
+        $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120);
+        if ($title === '') {
+            $e[] = trans('lang.re_tk_err_title');
+        }
+        $desc = mb_substr(trim((string)($in['description'] ?? '')), 0, 2000);
+        if ($desc === '') {
+            $e[] = trans('lang.re_tk_err_description');
+        }
+        [$photos, $pe] = self::photos($in['photos'] ?? [], self::TICKET_PHOTOS);
+        if ($pe) {
+            $e[] = $pe;
+        }
+        return [['kind' => $kind, 'title' => $title, 'description' => $desc, 'photos' => $photos, 'urgency' => ($in['urgency'] ?? '') === 'urgent' ? 'urgent' : 'normal'], $e];
+    }
+
+    /** The tenant reports a repair or a complaint on an active lease of theirs. Returns the ticket id. */
+    public static function createTicket($tenantId, $leaseId, array $f)
+    {
+        if (!preg_match(self::DOC, (string)$leaseId)) {
+            throw new \RuntimeException(trans('lang.re_rent_unknown_lease'));
+        }
+        $id = 'rtk_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
+        return self::transact(function ($read) use ($tenantId, $leaseId, $f, $id) {
+            $docs = $read(['re_leases/' . $leaseId, 'users/' . $tenantId]);
+            $l = $docs['re_leases/' . $leaseId];
+            if (!$l || (string)($l['tenantId'] ?? '') !== (string)$tenantId) {
+                throw new \RuntimeException(trans('lang.re_rent_unknown_lease'));
+            }
+            if (self::leaseState($l) !== 'active') {
+                throw new \RuntimeException(trans('lang.re_tk_err_lease'));
+            }
+            $u = $docs['users/' . $tenantId] ?: [];
+            return ['result' => $id, 'writes' => [self::create('re_tickets/' . $id, $f + [
+                'id' => $id, 'leaseId' => (string)$leaseId, 'propertyId' => (string)($l['propertyId'] ?? ''), 'propertyTitle' => (string)($l['propertyTitle'] ?? ''),
+                'tenantId' => (string)$tenantId, 'tenantName' => mb_substr(trim(($u['firstName'] ?? '') . ' ' . ($u['lastName'] ?? '')), 0, 120),
+                'ownerId' => (string)($l['ownerId'] ?? ''), 'agencyId' => (string)($l['agencyId'] ?? ''), 'sectionId' => (string)($l['sectionId'] ?? ''),
+                'regionId' => (string)($l['regionId'] ?? ''), 'status' => 'open', 'messages' => [], 'repairId' => '', 'source' => 'website',
+            ], ['createdAt', 'updatedAt'])]];
+        });
+    }
+
+    /**
+     * The tenant writes in the thread (text and / or photos); a "solved" report goes back to "open". A closed one takes no
+     * more messages. Returns true; RuntimeException otherwise.
+     */
+    public static function reply($tenantId, $id, $text, $photos)
+    {
+        $text = mb_substr(trim((string)$text), 0, 2000);
+        [$photos, $pe] = self::photos($photos, self::MESSAGE_PHOTOS);
+        if ($pe) {
+            throw new \RuntimeException($pe);
+        }
+        if ($text === '' && !$photos) {
+            throw new \RuntimeException(trans('lang.re_tk_err_message'));
+        }
+        $t = self::ticket($id, $tenantId);
+        return self::transact(function ($read) use ($tenantId, $id, $text, $photos) {
+            $docs = $read(['re_tickets/' . $id, 'users/' . $tenantId]);
+            $t = $docs['re_tickets/' . $id];
+            if (!$t || (string)($t['tenantId'] ?? '') !== (string)$tenantId) {
+                throw new \RuntimeException(trans('lang.re_tk_unknown'));
+            }
+            if (self::ticketState($t) === 'closed') {
+                throw new \RuntimeException(trans('lang.re_tk_err_closed'));
+            }
+            $u = $docs['users/' . $tenantId] ?: [];
+            $m = is_array($t['messages'] ?? null) ? array_values($t['messages']) : [];
+            $m[] = ['at' => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 'by' => 'tenant', 'name' => trim((string)($u['firstName'] ?? '')), 'text' => $text, 'photos' => $photos];
+            return ['result' => true, 'writes' => [self::update('re_tickets/' . $id, ['messages' => $m] + (self::ticketState($t) === 'solved' ? ['status' => 'open'] : []), ['updatedAt'])]];
+        });
+    }
+
+    /** The tenant closes their report (nothing more to do). */
+    public static function closeTicket($tenantId, $id)
+    {
+        self::ticket($id, $tenantId);
+        return self::transact(function ($read) use ($tenantId, $id) {
+            $t = $read(['re_tickets/' . $id])['re_tickets/' . $id];
+            if (!$t || (string)($t['tenantId'] ?? '') !== (string)$tenantId) {
+                throw new \RuntimeException(trans('lang.re_tk_unknown'));
+            }
+            if (self::ticketState($t) === 'closed') {
+                throw new \RuntimeException(trans('lang.re_tk_err_closed'));
+            }
+            return ['result' => true, 'writes' => [self::update('re_tickets/' . $id, ['status' => 'closed', 'closedBy' => 'tenant'], ['closedAt', 'updatedAt'])]];
         });
     }
 }

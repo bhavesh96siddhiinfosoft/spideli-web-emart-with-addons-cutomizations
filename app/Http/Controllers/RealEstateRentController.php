@@ -17,7 +17,9 @@ use Illuminate\Support\Facades\Log;
  *                                                      declare it paid outside with a proof;
  *  - POST /my-rentals/rent/{rentId}/pay                pays: by wallet at once, otherwise starts the gateway;
  *  - POST /my-rentals/rent/{rentId}/declare            declares it paid outside (the agency / owner confirms);
- *  - GET  /real-estate/rent/checkout/{id}/done|failed  the gateway's return pages.
+ *  - GET  /real-estate/rent/checkout/{id}/done|failed  the gateway's return pages;
+ *  - POST /my-rentals/{id}/report                      report a repair or a complaint (R11), with photos;
+ *  - GET  /my-rentals/report/{ticketId}                the report and its messages; POST .../reply, POST .../close.
  * Every lease, rent and checkout is read back for the signed-in tenant only.
  */
 class RealEstateRentController extends Controller
@@ -44,10 +46,12 @@ class RealEstateRentController extends Controller
     {
         try {
             $lease = Rent::lease($id, $this->customerId());
+            $tickets = Rent::tickets($this->customerId(), $id);
         } catch (\Throwable $e) {
             return redirect()->route('re.rentals')->with('re_rent_error', $this->message($e, 're_rent_unknown_lease'));
         }
-        return view('realestate.rental', ['l' => $lease, 'error' => session('re_rent_error'), 'ok' => session('re_rent_ok')]);
+        return view('realestate.rental', ['l' => $lease, 'tickets' => $tickets, 'error' => session('re_rent_error'), 'ok' => session('re_rent_ok'),
+            'tkErrors' => session('re_tk_errors', [])]);
     }
 
     public function answer(Request $request, $id)
@@ -149,6 +153,52 @@ class RealEstateRentController extends Controller
             $leaseId = null;
         }
         return $this->result(false, $why, $leaseId);
+    }
+
+    /* ------------------------------------------------------------ repairs and complaints (RE5, R11) */
+
+    public function report(Request $request, $id)
+    {
+        [$fields, $errors] = Rent::ticketForm($request->all());
+        if ($errors) {
+            return redirect()->route('re.rentals.show', $id)->withInput()->with('re_tk_errors', $errors)->with('re_tk_open', true);
+        }
+        try {
+            $tid = Rent::createTicket($this->customerId(), $id, $fields);
+        } catch (\Throwable $e) {
+            return redirect()->route('re.rentals.show', $id)->withInput()->with('re_rent_error', $this->message($e, 're_rent_failed'))->with('re_tk_open', true);
+        }
+        return redirect()->route('re.ticket', $tid)->with('re_rent_ok', trans('lang.re_tk_sent'));
+    }
+
+    public function ticket($ticketId)
+    {
+        try {
+            $t = Rent::ticket($ticketId, $this->customerId());
+        } catch (\Throwable $e) {
+            return redirect()->route('re.rentals')->with('re_rent_error', $this->message($e, 're_tk_unknown'));
+        }
+        return view('realestate.ticket', ['t' => $t, 'error' => session('re_rent_error'), 'ok' => session('re_rent_ok')]);
+    }
+
+    public function ticketReply(Request $request, $ticketId)
+    {
+        try {
+            Rent::reply($this->customerId(), $ticketId, (string)$request->input('text', ''), (array)$request->input('photos', []));
+        } catch (\Throwable $e) {
+            return redirect()->route('re.ticket', $ticketId)->withInput()->with('re_rent_error', $this->message($e, 're_rent_failed'));
+        }
+        return redirect()->route('re.ticket', $ticketId)->with('re_rent_ok', trans('lang.re_tk_replied'));
+    }
+
+    public function ticketClose($ticketId)
+    {
+        try {
+            Rent::closeTicket($this->customerId(), $ticketId);
+        } catch (\Throwable $e) {
+            return redirect()->route('re.ticket', $ticketId)->with('re_rent_error', $this->message($e, 're_rent_failed'));
+        }
+        return redirect()->route('re.ticket', $ticketId)->with('re_rent_ok', trans('lang.re_tk_closed'));
     }
 
     /** The signed-in client's Firestore id (users/{id}). */

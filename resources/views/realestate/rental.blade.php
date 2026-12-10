@@ -71,7 +71,49 @@
                 </div>
             </div>
         </div>
+        {{-- RE5 repairs (R11): the tenant's reports on this lease, and a new one while it is active --}}
+        @php $tb = ['open' => 'warning', 'in_progress' => 'info', 'solved' => 'success', 'closed' => 'secondary']; @endphp
+        <div class="spd-ev-panel" id="re_tickets_box">
+            <div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px">
+                <h5 class="spd-ev-h mb-0">{{ trans('lang.re_tk_title') }}</h5>
+            </div>
+            <p class="small text-muted">{{ trans('lang.re_tk_help') }}</p>
+            @if ($tkErrors)<div class="alert alert-danger" id="re_tk_errors"><ul class="mb-0">@foreach ($tkErrors as $m)<li>{{ $m }}</li>@endforeach</ul></div>@endif
+            @foreach ($tickets as $tid => $tk)
+                @php $ts = Rent::ticketState($tk); @endphp
+                <a href="{{ route('re.ticket', $tid) }}" class="d-flex flex-wrap align-items-center border-bottom py-2 text-dark re-ticket" id="tk_{{ $tid }}" style="gap:8px;text-decoration:none">
+                    <span class="badge badge-{{ $tb[$ts] }}">{{ trans('lang.re_tk_st_' . $ts) }}</span>
+                    <strong>{{ $tk['title'] ?? '' }}</strong>
+                    <span class="small text-muted">{{ trans('lang.re_tk_kind_' . (($tk['kind'] ?? '') === 'complaint' ? 'complaint' : 'repair')) }}@if (($tk['urgency'] ?? '') === 'urgent') · <span class="text-danger">{{ trans('lang.re_tk_urgent') }}</span>@endif · {{ $day($tk['createdAt'] ?? null) }}</span>
+                    <span class="ml-auto small">{{ trans('lang.re_tk_n_messages', ['n' => count((array)($tk['messages'] ?? []))]) }}</span>
+                </a>
+            @endforeach
+            @if ($st === 'active')
+                <details class="mt-3" id="re_tk_new" {{ session('re_tk_open') ? 'open' : '' }}><summary class="btn btn-outline-primary btn-sm">{{ trans('lang.re_tk_report') }}</summary>
+                    <form method="POST" action="{{ route('re.rentals.report', $l['id']) }}" class="mt-3" id="re_tk_form">@csrf
+                        <div class="form-row">
+                            <div class="form-group col-md-4"><label for="tk_kind">{{ trans('lang.re_tk_kind') }} <span class="text-danger">*</span></label>
+                                <select class="form-control" id="tk_kind" name="kind" required>
+                                    <option value="repair" {{ old('kind') === 'complaint' ? '' : 'selected' }}>{{ trans('lang.re_tk_kind_repair') }}</option>
+                                    <option value="complaint" {{ old('kind') === 'complaint' ? 'selected' : '' }}>{{ trans('lang.re_tk_kind_complaint') }}</option>
+                                </select></div>
+                            <div class="form-group col-md-8"><label for="tk_title">{{ trans('lang.re_tk_subject') }} <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="tk_title" name="title" maxlength="120" required value="{{ old('title') }}" placeholder="{{ trans('lang.re_tk_subject_ph') }}"></div>
+                        </div>
+                        <div class="form-group"><label for="tk_desc">{{ trans('lang.re_tk_description') }} <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="tk_desc" name="description" rows="4" maxlength="2000" required>{{ old('description') }}</textarea></div>
+                        <div class="form-check mb-3"><input type="checkbox" class="form-check-input" id="tk_urgent" name="urgency" value="urgent" {{ old('urgency') === 'urgent' ? 'checked' : '' }}>
+                            <label class="form-check-label" for="tk_urgent">{{ trans('lang.re_tk_urgent_label') }}</label></div>
+                        @include('realestate._tk_photos', ['photosId' => 'tk_photos', 'max' => \App\Services\RealEstateRentShop::TICKET_PHOTOS, 'old' => (array)old('photos', [])])
+                        <button type="submit" class="btn btn-primary mt-2" id="re_tk_send">{{ trans('lang.re_tk_send') }}</button>
+                    </form>
+                </details>
+            @elseif (!$tickets)
+                <p class="small text-muted mb-0" id="re_tk_none">{{ trans('lang.re_tk_none') }}</p>
+            @endif
+        </div>
     </div>
 </div>
 @include('layouts.footer')
+@include('realestate._tk_photos_script')
 @include('layouts.nav')
