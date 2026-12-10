@@ -39,7 +39,7 @@
             <div class="qs-line"></div>
             <div class="font-weight-bold mb-3"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ CarpoolShop::placeName($req['to'] ?? '') }}</div>
             <div class="text-muted mb-3"><i class="fa fa-calendar"></i> {{ trans('lang.cp_needed_between', ['from' => CarpoolShop::display($req['dateFrom'] ?? null, 'd/m/Y'), 'to' => CarpoolShop::display($req['dateTo'] ?? null, 'd/m/Y')]) }}</div>
-            <div class="qs-type d-flex justify-content-between"><span><i class="fa fa-cube" style="color:var(--ev-accent)"></i> {{ $req['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($req['quantity'] ?? 0, $req['unit'] ?? 'kg', $req['bagKg'] ?? null) }})</span>
+            <div class="qs-type d-flex justify-content-between"><span><i class="fa {{ preg_match('/^fa-[a-z0-9-]{1,40}$/', (string)($req['categoryIcon'] ?? '')) ? $req['categoryIcon'] : 'fa-cube' }}" style="color:var(--ev-accent)"></i> {{ $req['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($req['quantity'] ?? 0, $req['unit'] ?? 'kg', $req['bagKg'] ?? null) }})</span>
                 @if (is_numeric($req['budget'] ?? null))<strong style="color:#16a34a">{{ trans('lang.cp_req_budget') }}: {{ $money($req['budget']) }}</strong>@endif</div>
         </div>
 

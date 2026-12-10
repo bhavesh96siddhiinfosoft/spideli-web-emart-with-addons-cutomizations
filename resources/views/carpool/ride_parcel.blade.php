@@ -46,7 +46,7 @@
                     {{-- the Quishiba way (user, 10 Dec): each item type the traveller carries, its price and what is left --}}
                     <div id="cp_parcel_space">
                         @foreach ($offer['offers'] as $o)
-                            <div class="d-flex justify-content-between border-top py-2 cp-type-row"><span><i class="fa fa-cube" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
+                            <div class="d-flex justify-content-between border-top py-2 cp-type-row"><span><i class="fa {{ $o['icon'] }}" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
                                 <span class="text-right"><strong style="color:#16a34a">{{ $money($o['price']) }}/{{ trans('lang.cp_per_' . $o['unit']) }}</strong>
                                     <span class="small text-muted d-block">{{ trans('lang.cp_left', ['qty' => App\Services\CarpoolShop::qtyText($o['free'], $o['unit'], $o['bagKg'])]) }}</span></span></div>
                         @endforeach

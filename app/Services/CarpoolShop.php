@@ -344,7 +344,8 @@ class CarpoolShop extends ProviderSubscription
                 }
             }
         }
-        return [
+        // the item types of Carpool > Parcel item types replace the section's old lists (user, 10 Dec): they come first
+        return self::itemTypes() + [
             'enabled' => ($p['enabled'] ?? false) === true,
             'maxWeightKg' => is_numeric($p['maxWeightKg'] ?? null) && $p['maxWeightKg'] > 0 ? (float)$p['maxWeightKg'] : 20.0,
             'commissionType' => in_array($p['commissionType'] ?? '', ['percentage', 'fixed'], true) ? $p['commissionType'] : 'percentage',
@@ -352,6 +353,47 @@ class CarpoolShop extends ProviderSubscription
             'categoryIds' => array_values(array_filter((array)($p['categoryIds'] ?? []), function ($x) { return is_string($x) && preg_match(self::DOC, $x); })),
             'units' => $units, 'priceLimits' => $limits, 'pricePerKg' => $perKg,
         ];
+    }
+
+    const ITEM_TYPES = 'carpool_item_types';
+
+    /**
+     * Carpool > Parcel item types (admin, user 10 Dec; replaces the section's lists): the ACTIVE item types, by order then
+     * name, as the parcel settings' categoryIds / units / priceLimits / titles / icons. Unknown icons show a box.
+     */
+    public static function itemTypes()
+    {
+        $rows = EventShop::query(self::ITEM_TYPES, ['publish' => true], 500);
+        uasort($rows, function ($a, $b) {
+            return [(int)($a['order'] ?? 0), mb_strtolower((string)($a['title'] ?? ''))] <=> [(int)($b['order'] ?? 0), mb_strtolower((string)($b['title'] ?? ''))];
+        });
+        $out = ['categoryIds' => [], 'units' => [], 'priceLimits' => [], 'titles' => [], 'icons' => []];
+        $num = function ($v) { return is_numeric($v) && $v >= 0 ? (float)$v : null; };
+        foreach ($rows as $id => $t) {
+            $id = (string)$id;
+            $title = trim((string)($t['title'] ?? ''));
+            if (!preg_match(self::DOC, $id) || $title === '' || ($t['publish'] ?? null) !== true) {
+                continue;
+            }
+            $unit = in_array($t['unit'] ?? '', self::PARCEL_UNITS, true) ? $t['unit'] : 'kg';
+            $bag = $unit === 'bag' && is_numeric($t['bagKg'] ?? null) && $t['bagKg'] > 0 ? (float)$t['bagKg'] : null;
+            $out['categoryIds'][] = $id;
+            $out['units'][$id] = ['unit' => $unit === 'bag' && $bag === null ? 'item' : $unit, 'bagKg' => $bag];
+            $out['titles'][$id] = $title;
+            $out['icons'][$id] = preg_match('/^fa-[a-z0-9-]{1,40}$/', (string)($t['icon'] ?? '')) ? $t['icon'] : 'fa-cube';
+            foreach ((array)($t['priceLimits'] ?? []) as $rid => $l) {
+                if (is_string($rid) && preg_match(self::DOC, $rid) && is_array($l) && ($num($l['min'] ?? null) !== null || $num($l['max'] ?? null) !== null)) {
+                    $out['priceLimits'][$rid][$id] = ['min' => $num($l['min'] ?? null), 'max' => $num($l['max'] ?? null)];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** An item type's icon (Font Awesome class), a box when unknown. */
+    public static function iconOf(array $parcel, $categoryId)
+    {
+        return $parcel['icons'][(string)$categoryId] ?? 'fa-cube';
     }
 
     /** An item type's unit (per kg when the admin set nothing). */
@@ -368,17 +410,11 @@ class CarpoolShop extends ProviderSubscription
         return !$l || (($l['min'] === null || $price + 0.0001 >= $l['min']) && ($l['max'] === null || $price <= $l['max'] + 0.0001));
     }
 
-    /** The item types a sender may choose: Spideli's published parcel categories, only those the admin ticked (none = all). [id => title] */
+    /** The item types a sender may choose: the active ones of Carpool > Parcel item types. [id => title] */
     public static function parcelCategories(array $parcel)
     {
-        $out = [];
-        foreach (EventShop::query('parcel_categories', ['publish' => true], 300) as $id => $c) {
-            if (!$parcel['categoryIds'] || in_array($id, $parcel['categoryIds'], true)) {
-                $out[$id] = (string)($c['title'] ?? $id);
-            }
-        }
-        asort($out);
-        return $out;
+        // Carpool > Parcel item types (user, 10 Dec): the active ones, in the admin's order
+        return is_array($parcel['titles'] ?? null) ? $parcel['titles'] : [];
     }
 
     /**
@@ -400,7 +436,7 @@ class CarpoolShop extends ProviderSubscription
             }
             $u = self::unitOf($parcel, $cid);
             $b = is_numeric($booked[$cid] ?? null) ? (float)$booked[$cid] : 0.0;
-            $out[$cid] = ['categoryId' => $cid, 'title' => $categories[$cid], 'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'price' => (float)$o['price'],
+            $out[$cid] = ['categoryId' => $cid, 'title' => $categories[$cid], 'icon' => self::iconOf($parcel, $cid), 'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'price' => (float)$o['price'],
                 'quantity' => (float)$o['quantity'], 'booked' => $b, 'free' => max(0.0, round((float)$o['quantity'] - $b, 2))];
         }
         return $out;
@@ -715,7 +751,7 @@ class CarpoolShop extends ProviderSubscription
         $id = 'cpr_' . $ms . '_' . self::random(10);
         $utc = new \DateTimeZone('UTC');
         $doc = ['id' => $id, 'senderId' => (string)$customerId, 'sectionId' => (string)$sectionId, 'regionId' => $rid, 'currency' => $code, 'from' => $from, 'to' => $to,
-            'dateFrom' => $d1->setTimezone($utc), 'dateTo' => $d2->setTime(23, 59, 59)->setTimezone($utc), 'categoryId' => $cid, 'categoryTitle' => $cats[$cid],
+            'dateFrom' => $d1->setTimezone($utc), 'dateTo' => $d2->setTime(23, 59, 59)->setTimezone($utc), 'categoryId' => $cid, 'categoryTitle' => $cats[$cid], 'categoryIcon' => self::iconOf($parcel, $cid),
             'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'quantity' => $qty, 'contents' => $contents, 'receiver' => $receiver,
             'budget' => $budget === '' ? null : round((float)$budget, self::decimals($code)), 'status' => 'open', 'source' => 'website',
             'createdAt' => $now->setTimezone($utc), 'updatedAt' => $now->setTimezone($utc)];

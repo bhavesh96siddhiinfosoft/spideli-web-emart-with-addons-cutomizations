@@ -180,7 +180,7 @@
                         <div class="qs-line"></div>
                         <div class="qs-place mb-3"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ $pts[$r['dropoff']]['name'] }}</div>
                         @foreach ($r['offers'] as $o)
-                            <div class="qs-offer"><span><i class="fa fa-cube" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
+                            <div class="qs-offer"><span><i class="fa {{ $o['icon'] }}" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
                                 <span class="text-right"><strong class="qs-green">{{ RealEstateShop::price($o['price'], $currencies[$code] ?? [], $code) }}/{{ trans('lang.cp_per_' . $o['unit']) }}</strong>
                                 <span class="small text-muted d-block">{{ trans('lang.cp_left', ['qty' => CarpoolShop::qtyText($o['free'], $o['unit'], $o['bagKg'])]) }}</span></span></div>
                         @endforeach
@@ -214,7 +214,7 @@
                         <div class="qs-line"></div>
                         <div class="qs-place mb-2"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ CarpoolShop::placeName($rq['to'] ?? '') }}</div>
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span><i class="fa fa-cube" style="color:#e0a800"></i> {{ $rq['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($rq['quantity'] ?? 0, $rq['unit'] ?? 'kg', $rq['bagKg'] ?? null) }})</span>
+                            <span><i class="fa {{ preg_match('/^fa-[a-z0-9-]{1,40}$/', (string)($rq['categoryIcon'] ?? '')) ? $rq['categoryIcon'] : 'fa-cube' }}" style="color:#e0a800"></i> {{ $rq['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($rq['quantity'] ?? 0, $rq['unit'] ?? 'kg', $rq['bagKg'] ?? null) }})</span>
                             @if (is_numeric($rq['budget'] ?? null))<strong class="qs-green">{{ RealEstateShop::price($rq['budget'], $currencies[$code] ?? [], $code) }}</strong>@endif
                         </div>
                         <div class="small text-muted"><i class="fa fa-calendar"></i> {{ trans('lang.cp_needed_between', ['from' => CarpoolShop::display($rq['dateFrom'] ?? null, 'd/m/Y'), 'to' => CarpoolShop::display($rq['dateTo'] ?? null, 'd/m/Y')]) }}</div>
