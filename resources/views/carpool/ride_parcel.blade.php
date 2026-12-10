@@ -43,7 +43,14 @@
                             </li>
                         @endforeach
                     </ul>
-                    <div class="small text-muted" id="cp_parcel_space">{{ trans('lang.cp_kg_free', ['kg' => $kg($offer['freeKg'])]) }} · {{ $money($offer['pricePerKg']) }} / kg · {{ trans('lang.cp_parcel_max_per', ['kg' => $kg($offer['parcel']['maxWeightKg'])]) }}</div>
+                    {{-- the Quishiba way (user, 10 Dec): each item type the traveller carries, its price and what is left --}}
+                    <div id="cp_parcel_space">
+                        @foreach ($offer['offers'] as $o)
+                            <div class="d-flex justify-content-between border-top py-2 cp-type-row"><span><i class="fa fa-cube" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
+                                <span class="text-right"><strong style="color:#16a34a">{{ $money($o['price']) }}/{{ trans('lang.cp_per_' . $o['unit']) }}</strong>
+                                    <span class="small text-muted d-block">{{ trans('lang.cp_left', ['qty' => App\Services\CarpoolShop::qtyText($o['free'], $o['unit'], $o['bagKg'])]) }}</span></span></div>
+                        @endforeach
+                    </div>
                 </div>
                 <div class="spd-ev-panel" id="cp_driver">
                     <h4 class="spd-ev-h"><i class="fa fa-user"></i>{{ trans('lang.cp_traveller') }}</h4>
@@ -59,7 +66,7 @@
             </div>
             <div class="col-lg-5 mb-4">
                 <div class="spd-ev-panel">
-                    {{-- the part of the route and the weight: changing them reloads the server's price --}}
+                    {{-- the part of the route, the item type and the quantity: changing them reloads the server's price --}}
                     <form method="GET" action="{{ route('carpool.ride', $offer['rideId']) }}" id="cp_part_form">
                         <input type="hidden" name="mode" value="parcel">
                         <div class="form-row">
@@ -72,22 +79,25 @@
                                     @for ($k = 1; $k < count($pts); $k++)<option value="{{ $k }}" {{ $k === $offer['dropoffIndex'] ? 'selected' : '' }} {{ $k <= $offer['pickupIndex'] ? 'disabled' : '' }}>{{ $pts[$k]['name'] }}</option>@endfor
                                 </select></div>
                         </div>
-                        <div class="form-group"><label class="small" for="cp_weight_i">{{ trans('lang.cp_parcel_weight') }}</label>
-                            <input type="number" class="form-control" id="cp_weight_i" name="weight" min="0.1" max="{{ $kg($offer['maxKg']) }}" step="0.1" value="{{ $kg($offer['weightKg']) }}" onchange="this.form.submit()"></div>
+                        @php $it = $offer['offer']; @endphp
+                        <div class="form-row">
+                            <div class="form-group col-7"><label class="small" for="cp_type_i">{{ trans('lang.cp_parcel_item_type') }}</label>
+                                <select class="form-control" id="cp_type_i" name="type" onchange="this.form.qty.value=1;this.form.submit()">
+                                    @foreach ($offer['offers'] as $cid => $o)<option value="{{ $cid }}" {{ $cid === $it['categoryId'] ? 'selected' : '' }}>{{ $o['title'] }}</option>@endforeach
+                                </select></div>
+                            <div class="form-group col-5"><label class="small" for="cp_qty_i">{{ trans('lang.cp_quantity') }} ({{ trans('lang.cp_per_' . $it['unit']) }})</label>
+                                <input type="number" class="form-control" id="cp_qty_i" name="qty" min="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" max="{{ $kg($it['unit'] === 'kg' ? min($it['free'], $offer['parcel']['maxWeightKg']) : $it['free']) }}" step="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" value="{{ $kg($offer['quantity']) }}" onchange="this.form.submit()"></div>
+                        </div>
                     </form>
-                    <div class="d-flex justify-content-between small text-muted"><span>{{ $money($offer['pricePerKg']) }} × {{ $kg($offer['weightKg']) }} kg</span></div>
+                    <div class="d-flex justify-content-between small text-muted"><span>{{ $money($it['price']) }} × {{ App\Services\CarpoolShop::qtyText($offer['quantity'], $it['unit'], $it['bagKg']) }}</span></div>
                     <div class="d-flex justify-content-between align-items-center mt-1"><strong>{{ trans('lang.cp_parcel_total') }}</strong><span class="font-weight-bold" style="font-size:22px" id="cp_total">{{ $money($offer['total']) }}</span></div>
                     <p class="small text-muted mt-3" id="cp_terms">{{ trans('lang.cp_parcel_terms', ['h' => $hours]) }}</p>
                     @auth
                         <form method="POST" action="{{ route('carpool.book', $offer['rideId']) }}" id="cp_book_form">
                             @csrf
                             <input type="hidden" name="kind" value="parcel">
-                            <input type="hidden" name="from" value="{{ $offer['pickupIndex'] }}"><input type="hidden" name="to" value="{{ $offer['dropoffIndex'] }}"><input type="hidden" name="weight" value="{{ $kg($offer['weightKg']) }}">
-                            <div class="form-group"><label class="small" for="cp_category">{{ trans('lang.cp_parcel_category') }} <span class="text-danger">*</span></label>
-                                <select class="form-control" id="cp_category" name="categoryId" required>
-                                    <option value="">{{ trans('lang.cp_choose') }}</option>
-                                    @foreach ($categories as $cid => $ct)<option value="{{ $cid }}" {{ old('categoryId') === $cid ? 'selected' : '' }}>{{ $ct }}</option>@endforeach
-                                </select></div>
+                            <input type="hidden" name="from" value="{{ $offer['pickupIndex'] }}"><input type="hidden" name="to" value="{{ $offer['dropoffIndex'] }}">
+                            <input type="hidden" name="type" value="{{ $it['categoryId'] }}"><input type="hidden" name="qty" value="{{ $kg($offer['quantity']) }}">
                             <div class="form-group"><label class="small" for="cp_contents">{{ trans('lang.cp_parcel_contents') }} <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="cp_contents" name="contents" maxlength="300" required value="{{ old('contents') }}" placeholder="{{ trans('lang.cp_parcel_contents_ph') }}"></div>
                             <div class="form-row">

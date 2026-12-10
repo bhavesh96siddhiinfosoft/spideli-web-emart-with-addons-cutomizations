@@ -39,6 +39,20 @@
     .cp-route { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
     .cp-route i { color: var(--ev-accent); }
     .cp-price { font-weight: 700; font-size: 18px; color: var(--ev-accent); white-space: nowrap; }
+    .qs-tabs { display: flex; justify-content: center; gap: 0; background: #f1f2f6; border-radius: 14px; padding: 6px; max-width: 600px; margin: 0 auto; }
+    .qs-tabs a { flex: 1; text-align: center; padding: 10px 14px; border-radius: 10px; color: #596780; font-weight: 500; }
+    .qs-tabs a.active { background: #fff; color: #14142b; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .qs-tabs a:hover { text-decoration: none; }
+    .qs-card { background: #fff; border: 1px solid #e9ecf5; border-radius: 18px; padding: 18px; height: 100%; display: flex; flex-direction: column; }
+    .qs-av { width: 46px; height: 46px; border-radius: 50%; background: var(--ev-accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; object-fit: cover; flex: none; }
+    .qs-place { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .qs-line { border-left: 2px solid #e5e7eb; height: 14px; margin: 2px 0 2px 5px; }
+    .qs-offer { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px dashed #eef0f3; }
+    .qs-green { color: #16a34a; }
+    .qs-pill { background: #fcd34d; color: #3b2f00; border-radius: 20px; padding: 3px 12px; font-size: 13px; font-weight: 600; }
+    .qs-btn { background: var(--ev-accent); color: #fff !important; border-radius: 8px; padding: 6px 14px; font-weight: 600; font-size: 14px; }
+    .qs-offer-btn { display: block; text-align: center; background: #facc15; color: #1f1a00 !important; border-radius: 12px; padding: 11px; font-weight: 700; margin-top: auto; }
+    .qs-btn:hover, .qs-offer-btn:hover { text-decoration: none; opacity: .92; }
     @media (max-width: 768px) { .cp-hero { padding: 40px 16px 90px; } .cp-hero h1 { font-size: 26px; } .cp-card { padding: 16px; margin-top: -60px; } }
 </style>
 <div class="siddhi-popular">
@@ -112,13 +126,21 @@
                             <label for="cp_pdate">{{ trans('lang.cp_date') }}</label>
                             <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><input type="date" name="date" id="cp_pdate" min="{{ $today }}" value="{{ $isParcel ? $q['date'] : '' }}"></div>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label for="cp_pweight">{{ trans('lang.cp_parcel_weight') }}<span class="text-danger">*</span></label>
-                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><input type="number" name="weight" id="cp_pweight" min="0.1" max="500" step="0.1" required value="{{ $kg($q['weightKg']) }}"></div>
+                        <div class="col-md-3 mb-3">
+                            <label for="cp_ptype">{{ trans('lang.cp_parcel_item_type') }}</label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><select name="type" id="cp_ptype">
+                                <option value="">{{ trans('lang.cp_any_type') }}</option>
+                                @foreach ($categories as $cid => $ct)<option value="{{ $cid }}" {{ $q['categoryId'] === $cid ? 'selected' : '' }}>{{ $ct }}</option>@endforeach
+                            </select></div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="cp_pqty">{{ trans('lang.cp_quantity') }}</label>
+                            <div class="cp-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><input type="number" name="qty" id="cp_pqty" min="0.1" max="500" step="0.1" value="{{ $q['quantity'] !== null ? $kg($q['quantity']) : '' }}"></div>
                         </div>
                     </div>
                     <div class="small text-danger cp-place-error" style="display:none">{{ trans('lang.cp_choose_place') }}</div>
                     <button type="submit" class="cp-search-btn" id="cp_parcel_search_btn">{{ trans('lang.cp_find_traveller') }}</button>
+                    <a href="{{ route('carpool.requests.new') }}" class="btn btn-link mt-4 ml-2" id="cp_post_request">{{ trans('lang.cp_post_request') }}</a>
                 </form>
             </div>
             @endif
@@ -129,29 +151,82 @@
         </div>
 
         @if ($isParcel)
-        <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_travellers_found', ['n' => count($results)]) : trans('lang.cp_next_travellers') }}</h5>
-        <div id="cp_results">
+        {{-- the Quishiba way (user, 10 Dec): Trips (rides with their item types) and Shipping requests --}}
+        @php $pq = function (array $set) use ($q) { return url('/') . '?' . http_build_query(array_filter(array_merge(['mode' => 'parcel', 'fromName' => $q['from']['name'] ?? null, 'fromLat' => $q['from']['latitude'] ?? null,
+            'fromLng' => $q['from']['longitude'] ?? null, 'toName' => $q['to']['name'] ?? null, 'toLat' => $q['to']['latitude'] ?? null, 'toLng' => $q['to']['longitude'] ?? null,
+            'date' => $q['date'] ?: null, 'type' => $q['categoryId'] ?: null, 'qty' => $q['quantity']], $set), function ($v) { return $v !== null && $v !== ''; })); }; @endphp
+        <h3 class="font-weight-bold text-center mt-5 mb-3">{{ trans('lang.cp_available_trips') }}</h3>
+        <div class="qs-tabs mb-4" role="tablist">
+            <a href="{{ $pq(['tab' => null]) }}" class="{{ $q['tab'] === 'trips' ? 'active' : '' }}" id="qs_tab_trips">✈️ {{ trans('lang.cp_tab_trips') }}</a>
+            <a href="{{ $pq(['tab' => 'requests']) }}" class="{{ $q['tab'] === 'requests' ? 'active' : '' }}" id="qs_tab_requests">📦 {{ trans('lang.cp_tab_requests') }}</a>
+        </div>
+        @if ($q['tab'] === 'trips')
+        <div class="row" id="cp_results">
             @forelse ($results as $r)
                 @php
                     $ride = $r['ride'];
                     $pts = CarpoolShop::points($ride);
                     $code = strtoupper((string)($ride['currency'] ?? ''));
-                    $url = route('carpool.ride', ['id' => $r['id'], 'mode' => 'parcel', 'from' => $r['pickup'], 'to' => $r['dropoff'], 'weight' => $kg($q['weightKg'])]);
+                    $who = $people[(string)($ride['driverId'] ?? '')] ?? ['firstName' => '', 'initials' => '?', 'photo' => '', 'rating' => null];
+                    $days = (int)floor((strtotime(CarpoolShop::display($ride['departureAt'], 'Y-m-d')) - strtotime(date('Y-m-d'))) / 86400);
                 @endphp
-                <a href="{{ $url }}" class="cp-ride cp-parcel-ride">
-                    <div class="d-flex justify-content-between align-items-start" style="gap:12px">
-                        <div>
-                            <div class="cp-time">{{ CarpoolShop::display($ride['departureAt'], 'H:i') }} <small class="text-muted font-weight-normal">{{ CarpoolShop::display($ride['departureAt'], 'D d M Y') }}</small></div>
-                            <div class="cp-route mt-1">{{ $pts[$r['pickup']]['name'] }} <i class="fa fa-long-arrow-right"></i> {{ $pts[$r['dropoff']]['name'] }}</div>
-                            <div class="small text-muted mt-1">{{ trans('lang.cp_kg_free', ['kg' => $kg(CarpoolShop::parcelFreeKg($ride))]) }} · {{ RealEstateShop::price($r['pricePerKg'], $currencies[$code] ?? [], $code) }} / kg</div>
+                <div class="col-lg-4 col-md-6 mb-4">
+                    <div class="qs-card cp-parcel-ride">
+                        <div class="d-flex align-items-center mb-3" style="gap:10px">
+                            @if ($who['photo'] !== '')<img src="{{ $who['photo'] }}" alt="" class="qs-av">@else<span class="qs-av">{{ $who['initials'] }}</span>@endif
+                            <div><strong>{{ $who['firstName'] }}</strong>@if ($who['rating'] !== null) <span class="small text-muted"><i class="fa fa-star" style="color:#f5a623"></i> {{ $who['rating'] }}</span>@endif</div>
                         </div>
-                        <div class="text-right"><div class="cp-price">{{ RealEstateShop::price($r['price'], $currencies[$code] ?? [], $code) }}</div><div class="small text-muted">{{ trans('lang.cp_for_kg', ['kg' => $kg($q['weightKg'])]) }}</div></div>
+                        <div class="qs-place"><i class="fa fa-map-marker" style="color:#22a06b"></i> {{ $pts[$r['pickup']]['name'] }} <span class="small text-muted ml-auto">{{ CarpoolShop::display($ride['departureAt'], 'd/m/Y H:i') }}</span></div>
+                        <div class="qs-line"></div>
+                        <div class="qs-place mb-3"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ $pts[$r['dropoff']]['name'] }}</div>
+                        @foreach ($r['offers'] as $o)
+                            <div class="qs-offer"><span><i class="fa fa-cube" style="color:var(--ev-accent)"></i> {{ $o['title'] }}</span>
+                                <span class="text-right"><strong class="qs-green">{{ RealEstateShop::price($o['price'], $currencies[$code] ?? [], $code) }}/{{ trans('lang.cp_per_' . $o['unit']) }}</strong>
+                                <span class="small text-muted d-block">{{ trans('lang.cp_left', ['qty' => CarpoolShop::qtyText($o['free'], $o['unit'], $o['bagKg'])]) }}</span></span></div>
+                        @endforeach
+                        <div class="d-flex justify-content-between align-items-center mt-3">
+                            <span class="small {{ $days <= 1 ? 'text-danger' : 'text-muted' }}">{{ $days <= 0 ? trans('lang.cp_leaves_today') : ($days === 1 ? trans('lang.cp_leaves_tomorrow') : trans('lang.cp_leaves_in', ['n' => $days])) }}</span>
+                            <a href="{{ route('carpool.ride', ['id' => $r['id'], 'mode' => 'parcel', 'from' => $r['pickup'], 'to' => $r['dropoff'], 'type' => $q['categoryId'] ?: null, 'qty' => $q['quantity']]) }}" class="qs-btn">{{ trans('lang.cp_see_details') }}</a>
+                        </div>
                     </div>
-                </a>
+                </div>
             @empty
-                <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_no_traveller_found') : trans('lang.cp_no_traveller_yet') }}</div>
+                <div class="col-12"><div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_no_traveller_found') : trans('lang.cp_no_traveller_yet') }}</div></div>
             @endforelse
         </div>
+        @else
+        <div class="row" id="cp_requests">
+            @forelse ($requests as $rid => $rq)
+                @php
+                    $who = $people[(string)($rq['senderId'] ?? '')] ?? ['firstName' => '', 'initials' => '?', 'photo' => ''];
+                    $code = strtoupper((string)($rq['currency'] ?? ''));
+                    $ago = ($rq['createdAt'] ?? null) instanceof DateTimeInterface ? (int)floor((time() - $rq['createdAt']->getTimestamp()) / 86400) : null;
+                @endphp
+                <div class="col-lg-4 col-md-6 mb-4">
+                    <div class="qs-card cp-request-card" id="rq_{{ $rid }}">
+                        <div class="d-flex align-items-center mb-2" style="gap:10px">
+                            @if ($who['photo'] !== '')<img src="{{ $who['photo'] }}" alt="" class="qs-av">@else<span class="qs-av">{{ $who['initials'] }}</span>@endif
+                            <strong>{{ $who['firstName'] }}</strong>
+                            <span class="qs-pill ml-auto"><i class="fa fa-search"></i> {{ trans('lang.cp_searching') }}</span>
+                        </div>
+                        <div class="font-weight-bold mb-2" style="font-size:17px">{{ mb_strimwidth((string)($rq['contents'] ?? ''), 0, 70, '…') }}</div>
+                        <div class="qs-place"><i class="fa fa-map-marker" style="color:#22a06b"></i> {{ CarpoolShop::placeName($rq['from'] ?? '') }}</div>
+                        <div class="qs-line"></div>
+                        <div class="qs-place mb-2"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ CarpoolShop::placeName($rq['to'] ?? '') }}</div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span><i class="fa fa-cube" style="color:#e0a800"></i> {{ $rq['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($rq['quantity'] ?? 0, $rq['unit'] ?? 'kg', $rq['bagKg'] ?? null) }})</span>
+                            @if (is_numeric($rq['budget'] ?? null))<strong class="qs-green">{{ RealEstateShop::price($rq['budget'], $currencies[$code] ?? [], $code) }}</strong>@endif
+                        </div>
+                        <div class="small text-muted"><i class="fa fa-calendar"></i> {{ trans('lang.cp_needed_between', ['from' => CarpoolShop::display($rq['dateFrom'] ?? null, 'd/m/Y'), 'to' => CarpoolShop::display($rq['dateTo'] ?? null, 'd/m/Y')]) }}</div>
+                        @if ($ago !== null)<div class="small text-muted text-center mt-1">{{ $ago <= 0 ? trans('lang.cp_posted_today') : trans('lang.cp_posted_days', ['n' => $ago]) }}</div>@endif
+                        <a href="{{ route('carpool.requests.show', $rid) }}" class="qs-offer-btn mt-3"><i class="fa fa-eye"></i> {{ trans('lang.cp_make_offer') }}</a>
+                    </div>
+                </div>
+            @empty
+                <div class="col-12"><div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_no_requests">{{ trans('lang.cp_no_requests_yet') }}</div></div>
+            @endforelse
+        </div>
+        @endif
         @else
         <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
         <div id="cp_results">

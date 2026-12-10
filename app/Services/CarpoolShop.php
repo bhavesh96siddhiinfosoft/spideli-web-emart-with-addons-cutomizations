@@ -307,21 +307,40 @@ class CarpoolShop extends ProviderSubscription
         return [preg_match('/^[A-Z]{3}$/', $code) ? $code : '', $cur ?: [], (string)($region['name'] ?? '')];
     }
 
-    /* ------------------------------------------------------------ parcels on rides (OF3 b, user 9 Dec; D12–D16) */
+    /* ------------------------------------------------------------ parcels on rides, the Quishiba way (OF3 b; D12–D16, D22–D26)
+     * A ride offers several item types (Spideli's parcel categories), each with its unit (per kg, per item, per bag of N kg set
+     * by the admin), its price and its quantity: ride.parcelOffers [{categoryId, price, quantity}] (app), parcelBooked
+     * {categoryId: quantity} (server). Senders may also post requests (carpool_parcel_requests) that travellers answer with
+     * offers on their rides (carpool_parcel_offers); accepting an offer pays it and makes an accepted parcel. */
 
     const PARCEL_CODES = 'carpool_parcel_codes';
+    const PARCEL_UNITS = ['kg', 'item', 'bag'];
+    const REQUEST_ID = '/^cpr_[0-9]+_[a-z0-9]{10}$/';
+    const OFFER_ID = '/^cpo_[0-9]+_[a-z0-9]{10}$/';
 
     /** The section's parcel settings (carpoolSettings.parcel), cleaned as the admin's Carpool::parcelSettings(). */
     public static function parcelSettings(array $section = null)
     {
         $p = is_array($section['carpoolSettings']['parcel'] ?? null) ? $section['carpoolSettings']['parcel'] : [];
-        $limits = [];
+        $num = function ($v) { return is_numeric($v) && $v >= 0 ? (float)$v : null; };
+        $perKg = [];
         foreach ((array)($p['pricePerKg'] ?? []) as $rid => $l) {
-            if (is_string($rid) && preg_match(self::DOC, $rid) && is_array($l)) {
-                $min = is_numeric($l['min'] ?? null) && $l['min'] >= 0 ? (float)$l['min'] : null;
-                $max = is_numeric($l['max'] ?? null) && $l['max'] >= 0 ? (float)$l['max'] : null;
-                if ($min !== null || $max !== null) {
-                    $limits[$rid] = ['min' => $min, 'max' => $max];
+            if (is_string($rid) && preg_match(self::DOC, $rid) && is_array($l) && ($num($l['min'] ?? null) !== null || $num($l['max'] ?? null) !== null)) {
+                $perKg[$rid] = ['min' => $num($l['min'] ?? null), 'max' => $num($l['max'] ?? null)];
+            }
+        }
+        $units = [];
+        foreach ((array)($p['units'] ?? []) as $cid => $u) {
+            if (is_string($cid) && preg_match(self::DOC, $cid) && is_array($u) && in_array($u['unit'] ?? '', self::PARCEL_UNITS, true)) {
+                $bag = ($u['unit'] === 'bag' && is_numeric($u['bagKg'] ?? null) && $u['bagKg'] > 0) ? (float)$u['bagKg'] : null;
+                $units[$cid] = ['unit' => $u['unit'] === 'bag' && $bag === null ? 'item' : $u['unit'], 'bagKg' => $bag];
+            }
+        }
+        $limits = [];
+        foreach ((array)($p['priceLimits'] ?? []) as $rid => $byCat) {
+            foreach (is_string($rid) && preg_match(self::DOC, $rid) && is_array($byCat) ? $byCat : [] as $cid => $l) {
+                if (is_string($cid) && preg_match(self::DOC, $cid) && is_array($l) && ($num($l['min'] ?? null) !== null || $num($l['max'] ?? null) !== null)) {
+                    $limits[$rid][$cid] = ['min' => $num($l['min'] ?? null), 'max' => $num($l['max'] ?? null)];
                 }
             }
         }
@@ -331,11 +350,25 @@ class CarpoolShop extends ProviderSubscription
             'commissionType' => in_array($p['commissionType'] ?? '', ['percentage', 'fixed'], true) ? $p['commissionType'] : 'percentage',
             'commission' => is_numeric($p['commission'] ?? null) && $p['commission'] >= 0 ? (float)$p['commission'] : 10.0,
             'categoryIds' => array_values(array_filter((array)($p['categoryIds'] ?? []), function ($x) { return is_string($x) && preg_match(self::DOC, $x); })),
-            'pricePerKg' => $limits,
+            'units' => $units, 'priceLimits' => $limits, 'pricePerKg' => $perKg,
         ];
     }
 
-    /** The parcel categories a sender may choose: Spideli's published ones, only those the admin ticked (none = all). [id => title] */
+    /** An item type's unit (per kg when the admin set nothing). */
+    public static function unitOf(array $parcel, $categoryId)
+    {
+        return $parcel['units'][(string)$categoryId] ?? ['unit' => 'kg', 'bagKg' => null];
+    }
+
+    /** Whether a price per unit is allowed for an item type in a region (D23; a per-kg type falls back on the first pass's limits). */
+    public static function priceAllowed(array $parcel, $regionId, $categoryId, $price)
+    {
+        $l = $parcel['priceLimits'][(string)$regionId][(string)$categoryId]
+            ?? (self::unitOf($parcel, $categoryId)['unit'] === 'kg' ? ($parcel['pricePerKg'][(string)$regionId] ?? null) : null);
+        return !$l || (($l['min'] === null || $price + 0.0001 >= $l['min']) && ($l['max'] === null || $price <= $l['max'] + 0.0001));
+    }
+
+    /** The item types a sender may choose: Spideli's published parcel categories, only those the admin ticked (none = all). [id => title] */
     public static function parcelCategories(array $parcel)
     {
         $out = [];
@@ -348,26 +381,50 @@ class CarpoolShop extends ProviderSubscription
         return $out;
     }
 
-    public static function parcelFreeKg(array $ride)
+    /**
+     * The ride's item types on offer (allowed, price within the limits, room left):
+     * [categoryId => ['categoryId', 'title', 'unit', 'bagKg', 'price', 'quantity', 'booked', 'free']].
+     */
+    public static function rideParcelOffers(array $ride, array $parcel, array $categories)
     {
-        $max = is_numeric($ride['parcelSpace']['maxKg'] ?? null) ? (float)$ride['parcelSpace']['maxKg'] : 0.0;
-        $booked = is_numeric($ride['bookedKg'] ?? null) ? (float)$ride['bookedKg'] : 0.0;
-        return max(0.0, round($max - $booked, 2));
+        if (!$parcel['enabled']) {
+            return [];
+        }
+        $booked = is_array($ride['parcelBooked'] ?? null) ? $ride['parcelBooked'] : [];
+        $out = [];
+        foreach ((array)($ride['parcelOffers'] ?? []) as $o) {
+            $cid = (string)($o['categoryId'] ?? '');
+            if (!isset($categories[$cid]) || !is_numeric($o['price'] ?? null) || $o['price'] < 0 || !is_numeric($o['quantity'] ?? null) || $o['quantity'] <= 0
+                || !self::priceAllowed($parcel, (string)($ride['regionId'] ?? ''), $cid, (float)$o['price'])) {
+                continue;
+            }
+            $u = self::unitOf($parcel, $cid);
+            $b = is_numeric($booked[$cid] ?? null) ? (float)$booked[$cid] : 0.0;
+            $out[$cid] = ['categoryId' => $cid, 'title' => $categories[$cid], 'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'price' => (float)$o['price'],
+                'quantity' => (float)$o['quantity'], 'booked' => $b, 'free' => max(0.0, round((float)$o['quantity'] - $b, 2))];
+        }
+        return $out;
     }
 
-    /** The ride's price per kg when it offers parcel space within the admin's limits for its region (D12), else null. */
-    public static function parcelPricePerKg(array $ride, array $parcel)
+    /** "4 kg", "2 item(s)", "1 bag(s) of 23 kg". */
+    public static function qtyText($qty, $unit, $bagKg = null)
     {
-        $ps = is_array($ride['parcelSpace'] ?? null) ? $ride['parcelSpace'] : null;
-        if (!$parcel['enabled'] || !$ps || !is_numeric($ps['maxKg'] ?? null) || $ps['maxKg'] <= 0 || !is_numeric($ps['pricePerKg'] ?? null) || $ps['pricePerKg'] < 0) {
+        $n = rtrim(rtrim(number_format((float)$qty, 2, '.', ''), '0'), '.');
+        if ($unit === 'bag') {
+            return trans('lang.cp_qty_bag', ['n' => $n, 'kg' => rtrim(rtrim(number_format((float)$bagKg, 1, '.', ''), '0'), '.')]);
+        }
+        return trans($unit === 'item' ? 'lang.cp_qty_item' : 'lang.cp_qty_kg', ['n' => $n]);
+    }
+
+    /** A quantity in its unit: kg to 0.1 kg (at most the max per parcel), items and bags whole; null when not valid. */
+    public static function cleanQty($unit, $q, $max, array $parcel)
+    {
+        if (!is_numeric($q)) {
             return null;
         }
-        $price = (float)$ps['pricePerKg'];
-        $l = $parcel['pricePerKg'][(string)($ride['regionId'] ?? '')] ?? null;
-        if ($l && (($l['min'] !== null && $price < $l['min']) || ($l['max'] !== null && $price > $l['max']))) {
-            return null;
-        }
-        return $price;
+        $q = $unit === 'kg' ? round((float)$q, 1) : (float)(int)$q;
+        $limit = $unit === 'kg' ? min($max, $parcel['maxWeightKg']) : $max;
+        return $q >= ($unit === 'kg' ? 0.1 : 1) && $q <= $limit + 0.0001 ? $q : null;
     }
 
     /** The section's parcel commission on a parcel's price: percentage, or fixed per parcel; never above the price (D13). */
@@ -378,25 +435,29 @@ class CarpoolShop extends ProviderSubscription
         return [round(min($amount, max(0.0, (float)$total)), self::decimals($currency)), $rate];
     }
 
-    /** The rides that can carry a parcel of $q['weightKg'] from $q['from'] to $q['to'] (on $q['date']). */
+    /** The rides with parcel offers going $q['from'] -> $q['to'] (on $q['date']; with room for $q['quantity'] of $q['categoryId']). */
     public static function searchParcels($sectionId, array $q, \DateTimeInterface $now = null)
     {
         $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $section = self::section($sectionId);
-        if (!$section) {
+        $parcel = $section ? self::parcelSettings($section) : null;
+        if (!$parcel || !$parcel['enabled']) {
             return [];
         }
-        $parcel = self::parcelSettings($section);
-        if (!$parcel['enabled']) {
-            return [];
-        }
-        $weight = is_numeric($q['weightKg'] ?? null) ? (float)$q['weightKg'] : 1.0;
+        $cats = self::parcelCategories($parcel);
         $radius = (float)self::settings($section)['searchRadiusKm'];
         $tz = new \DateTimeZone(config('app.timezone'));
         $out = [];
         foreach (self::upcoming($sectionId, $now) as $id => $r) {
-            $perKg = self::parcelPricePerKg($r, $parcel);
-            if ($perKg === null || self::parcelFreeKg($r) + 0.0001 < $weight) {
+            $offers = self::rideParcelOffers($r, $parcel, $cats);
+            if (!empty($q['categoryId'])) {
+                $o = $offers[$q['categoryId']] ?? null;
+                if (!$o || (is_numeric($q['quantity'] ?? null) && $o['free'] + 0.0001 < (float)$q['quantity'])) {
+                    continue;
+                }
+            }
+            $offers = array_filter($offers, function ($o) { return $o['free'] > 0; });
+            if (!$offers) {
                 continue;
             }
             if (!empty($q['date']) && \DateTimeImmutable::createFromInterface($r['departureAt'])->setTimezone($tz)->format('Y-m-d') !== $q['date']) {
@@ -404,17 +465,17 @@ class CarpoolShop extends ProviderSubscription
             }
             $fit = self::fit($r, $q['from'] ?? null, $q['to'] ?? null, $radius);
             if ($fit) {
-                $out[] = ['id' => $id, 'ride' => $r, 'pickup' => $fit[0], 'dropoff' => $fit[1], 'pricePerKg' => $perKg, 'price' => round($perKg * $weight, self::decimals((string)($r['currency'] ?? '')))];
+                $out[] = ['id' => $id, 'ride' => $r, 'pickup' => $fit[0], 'dropoff' => $fit[1], 'offers' => $offers];
             }
         }
         return $out;
     }
 
     /**
-     * What a sender would pay to send $weightKg from point $i to point $j of a ride, or a RuntimeException whose message is
-     * shown. With $customerId (booking), the customer's own checks too.
+     * What a sender would pay to send $quantity of item type $categoryId from point $i to point $j of a ride, or a
+     * RuntimeException whose message is shown. With $customerId (booking), the customer's own checks too.
      */
-    public static function parcelOffer($rideId, $i, $j, $weightKg, $customerId = null, \DateTimeInterface $now = null)
+    public static function parcelOffer($rideId, $i, $j, $categoryId, $quantity, $customerId = null, \DateTimeInterface $now = null)
     {
         $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $ride = preg_match(self::DOC, (string)$rideId) ? self::get('carpool_rides/' . $rideId) : null;
@@ -424,57 +485,59 @@ class CarpoolShop extends ProviderSubscription
             throw new \RuntimeException(trans('lang.cp_ride_unavailable'));
         }
         $parcel = self::parcelSettings($section);
-        $perKg = self::parcelPricePerKg($ride, $parcel);
-        if ($perKg === null) {
+        $offers = self::rideParcelOffers($ride, $parcel, self::parcelCategories($parcel));
+        $offers = array_filter($offers, function ($o) { return $o['free'] > 0; });
+        if (!$offers) {
             throw new \RuntimeException(trans('lang.cp_no_parcel_space'));
         }
+        $o = $offers[(string)$categoryId] ?? reset($offers);
         $pts = self::points($ride);
         $i = is_numeric($i) ? (int)$i : 0;
         $j = is_numeric($j) ? (int)$j : count($pts) - 1;
         if ($i < 0 || $j <= $i || $j > count($pts) - 1) {
             throw new \RuntimeException(trans('lang.cp_part_invalid'));
         }
-        $free = self::parcelFreeKg($ride);
-        $maxKg = min($parcel['maxWeightKg'], $free);
-        $w = is_numeric($weightKg) ? round((float)$weightKg, 1) : 0.0;
-        if ($w < 0.1 || $w > $maxKg + 0.0001) {
-            throw new \RuntimeException(trans('lang.cp_weight_invalid', ['max' => rtrim(rtrim(number_format($maxKg, 1, '.', ''), '0'), '.')]));
+        $qty = self::cleanQty($o['unit'], $quantity, $o['free'], $parcel);
+        if ($qty === null) {
+            throw new \RuntimeException(trans('lang.cp_qty_invalid', ['max' => self::qtyText($o['unit'] === 'kg' ? min($o['free'], $parcel['maxWeightKg']) : $o['free'], $o['unit'], $o['bagKg'])]));
         }
         [$code, $cur, $rname] = self::regionCurrency((string)($ride['regionId'] ?? ''));
         if ($code === '' || (($ride['currency'] ?? '') !== '' && strtoupper((string)$ride['currency']) !== $code)) {
             throw new \RuntimeException(trans('lang.cp_ride_unavailable'));
         }
-        $d = self::decimals($code);
-        $total = round($perKg * $w, $d);
+        $total = round($o['price'] * $qty, self::decimals($code));
         [$commission, $rate] = self::parcelCommission($parcel, $total, $code);
         $customer = null;
         if ($customerId !== null) {
-            $customer = preg_match(self::DOC, (string)$customerId) ? self::get('users/' . $customerId) : null;
-            if (!$customer) {
-                throw new \RuntimeException(trans('lang.cp_ride_unavailable'));
-            }
-            if ((string)$customerId === (string)($ride['driverId'] ?? '')) {
-                throw new \RuntimeException(trans('lang.cp_own_ride'));
-            }
-            if (self::settings($section)['bookingNeedsVerification'] && ($customer['carpoolDocumentVerify'] ?? null) !== true) {
-                throw new \RuntimeException(trans('lang.cp_needs_verification'));
-            }
+            $customer = self::parcelCustomer($customerId, $ride, $section);
         }
         $ride['id'] = (string)$rideId;
         return ['ride' => $ride, 'rideId' => (string)$rideId, 'section' => $section, 'parcel' => $parcel, 'settings' => self::settings($section), 'points' => $pts,
-            'pickupIndex' => $i, 'dropoffIndex' => $j, 'pickup' => $pts[$i], 'dropoff' => $pts[$j], 'weightKg' => $w, 'maxKg' => $maxKg, 'freeKg' => $free,
-            'pricePerKg' => $perKg, 'total' => $total, 'commission' => $commission, 'rate' => $rate, 'currency' => $code, 'currencyData' => $cur,
-            'regionId' => (string)($ride['regionId'] ?? ''), 'regionName' => $rname, 'sectionId' => (string)$section['id'], 'customer' => $customer];
+            'pickupIndex' => $i, 'dropoffIndex' => $j, 'pickup' => $pts[$i], 'dropoff' => $pts[$j], 'offers' => $offers, 'offer' => $o, 'quantity' => $qty,
+            'total' => $total, 'commission' => $commission, 'rate' => $rate, 'currency' => $code, 'currencyData' => $cur, 'regionId' => (string)($ride['regionId'] ?? ''),
+            'regionName' => $rname, 'sectionId' => (string)$section['id'], 'customer' => $customer];
     }
 
-    /** The parcel's details from a form: [categoryId, categoryTitle, contents, receiver {name, phone}, errors]. */
-    public static function parcelDetails(array $in, array $categories)
+    /** The customer sending a parcel on a ride: exists, is not its traveller, approved documents when Verify Booking is on. */
+    protected static function parcelCustomer($customerId, array $ride, array $section)
+    {
+        $customer = preg_match(self::DOC, (string)$customerId) ? self::get('users/' . $customerId) : null;
+        if (!$customer) {
+            throw new \RuntimeException(trans('lang.cp_ride_unavailable'));
+        }
+        if ((string)$customerId === (string)($ride['driverId'] ?? '')) {
+            throw new \RuntimeException(trans('lang.cp_own_ride'));
+        }
+        if (self::settings($section)['bookingNeedsVerification'] && ($customer['carpoolDocumentVerify'] ?? null) !== true) {
+            throw new \RuntimeException(trans('lang.cp_needs_verification'));
+        }
+        return $customer;
+    }
+
+    /** The parcel's details from a form: [contents, receiver {name, phone}, errors]. */
+    public static function parcelDetails(array $in)
     {
         $e = [];
-        $cat = (string)($in['categoryId'] ?? '');
-        if (!isset($categories[$cat])) {
-            $e[] = trans('lang.cp_err_category');
-        }
         $contents = mb_substr(trim((string)($in['contents'] ?? '')), 0, 300);
         if ($contents === '') {
             $e[] = trans('lang.cp_err_contents');
@@ -484,46 +547,48 @@ class CarpoolShop extends ProviderSubscription
         if ($name === '' || !preg_match('/^\+?[0-9 ]{6,20}$/', $phone)) {
             $e[] = trans('lang.cp_err_receiver');
         }
-        return [$cat, $categories[$cat] ?? '', $contents, ['name' => $name, 'phone' => preg_replace('/\s+/', ' ', $phone)], $e];
+        return [$contents, ['name' => $name, 'phone' => preg_replace('/\s+/', ' ', $phone)], $e];
     }
 
-    /** Opens a parcel checkout (D13, D16). Returns ['checkoutId', 'redirect' => url|null]. */
-    public static function parcelCheckout($rideId, $i, $j, $weightKg, array $details, $customerId, $method)
+    /** Writes a parcel checkout (carpool_checkouts, kind parcel) and starts the payment. Returns ['checkoutId', 'redirect' => url|null]. */
+    protected static function openParcelCheckout(array $doc, $method, array $customer, $reason)
     {
-        $o = self::parcelOffer($rideId, $i, $j, $weightKg, $customerId);
-        [$cat, $catTitle, $contents, $receiver, $errors] = self::parcelDetails($details, self::parcelCategories($o['parcel']));
-        if ($errors) {
-            throw new \RuntimeException(implode(' ', $errors));
-        }
-        $methods = self::methods(['currency' => $o['currency'], 'regionId' => $o['regionId']]);
-        if (!isset($methods[$method])) {
-            throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
-        }
         $ms = (int)floor(microtime(true) * 1000);
         $id = 'cpc_' . $ms . '_' . self::random(10);
-        $d = self::decimals($o['currency']);
-        $place = function ($p) { return ['name' => $p['name'], 'latitude' => $p['latitude'], 'longitude' => $p['longitude']]; };
-        $doc = [
-            'id' => $id, 'kind' => 'parcel', 'bookingId' => 'cpb_' . $ms . '_' . self::random(10), 'rideId' => $o['rideId'], 'driverId' => (string)($o['ride']['driverId'] ?? ''),
-            'customerId' => (string)$customerId, 'method' => $method, 'weightKg' => $o['weightKg'], 'pricePerKg' => $o['pricePerKg'],
-            'pickupIndex' => $o['pickupIndex'], 'dropoffIndex' => $o['dropoffIndex'], 'pickup' => $place($o['pickup']), 'dropoff' => $place($o['dropoff']),
-            'categoryId' => $cat, 'categoryTitle' => $catTitle, 'contents' => $contents, 'receiver' => $receiver,
-            'subTotal' => self::money($o['total'], $d), 'commission' => self::money($o['commission'], $d), 'commissionRate' => $o['rate'],
-            'amount' => self::money($o['total'], $d), 'currency' => $o['currency'], 'regionId' => $o['regionId'], 'sectionId' => $o['sectionId'],
-            'departureAt' => \DateTimeImmutable::createFromInterface($o['ride']['departureAt'])->setTimezone(new \DateTimeZone('UTC')),
-            'status' => $method === 'wallet' ? 'created' : 'paying', 'source' => 'website',
-        ];
+        $doc = ['id' => $id, 'kind' => 'parcel', 'bookingId' => 'cpb_' . $ms . '_' . self::random(10), 'method' => $method,
+            'status' => $method === 'wallet' ? 'created' : 'paying', 'source' => 'website'] + $doc;
         $r = self::http()->post(self::base() . '/carpool_checkouts?documentId=' . $id, [
             'fields' => array_map([self::class, 'encode'], $doc + ['createdAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]),
         ]);
         if (!$r->successful()) {
             throw new \RuntimeException(trans('lang.cp_book_failed'));
         }
-        if ($method === 'wallet') {
-            return ['checkoutId' => $id, 'redirect' => null];
+        return ['checkoutId' => $id, 'redirect' => $method === 'wallet' ? null : self::startGateway($method, $id, $doc['amount'], $doc['currency'], $customer, $reason)];
+    }
+
+    /** A parcel booked on a ride's item type (D13, D22). */
+    public static function parcelCheckout($rideId, $i, $j, $categoryId, $quantity, array $details, $customerId, $method)
+    {
+        $o = self::parcelOffer($rideId, $i, $j, $categoryId, $quantity, $customerId);
+        [$contents, $receiver, $errors] = self::parcelDetails($details);
+        if ($errors) {
+            throw new \RuntimeException(implode(' ', $errors));
         }
-        return ['checkoutId' => $id, 'redirect' => self::startGateway($method, $id, $doc['amount'], $o['currency'], $o['customer'] ?: [],
-            'Spideli parcel: ' . mb_substr($o['pickup']['name'] . ' - ' . $o['dropoff']['name'], 0, 80))];
+        if (!isset(self::methods(['currency' => $o['currency'], 'regionId' => $o['regionId']])[$method])) {
+            throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
+        }
+        $d = self::decimals($o['currency']);
+        $place = function ($p) { return ['name' => $p['name'], 'latitude' => $p['latitude'], 'longitude' => $p['longitude']]; };
+        $it = $o['offer'];
+        return self::openParcelCheckout([
+            'rideId' => $o['rideId'], 'driverId' => (string)($o['ride']['driverId'] ?? ''), 'customerId' => (string)$customerId,
+            'categoryId' => $it['categoryId'], 'categoryTitle' => $it['title'], 'unit' => $it['unit'], 'bagKg' => $it['bagKg'], 'quantity' => $o['quantity'],
+            'unitPrice' => $it['price'], 'weightKg' => $it['unit'] === 'kg' ? $o['quantity'] : ($it['unit'] === 'bag' ? round($o['quantity'] * $it['bagKg'], 2) : null),
+            'pickupIndex' => $o['pickupIndex'], 'dropoffIndex' => $o['dropoffIndex'], 'pickup' => $place($o['pickup']), 'dropoff' => $place($o['dropoff']),
+            'contents' => $contents, 'receiver' => $receiver, 'subTotal' => self::money($o['total'], $d), 'commission' => self::money($o['commission'], $d),
+            'commissionRate' => $o['rate'], 'amount' => self::money($o['total'], $d), 'currency' => $o['currency'], 'regionId' => $o['regionId'], 'sectionId' => $o['sectionId'],
+            'departureAt' => \DateTimeImmutable::createFromInterface($o['ride']['departureAt'])->setTimezone(new \DateTimeZone('UTC')),
+        ], $method, $o['customer'] ?: [], 'Spideli parcel: ' . mb_substr($o['pickup']['name'] . ' - ' . $o['dropoff']['name'], 0, 80));
     }
 
     /** Starts a #92 gateway for a carpool checkout; returns its payment page. */
@@ -547,6 +612,280 @@ class CarpoolShop extends ProviderSubscription
     {
         $c = preg_match(self::DOC, (string)$bookingId) ? self::get(self::PARCEL_CODES . '/' . $bookingId) : null;
         return $c && (string)($c['senderId'] ?? '') === (string)$customerId && is_string($c['code'] ?? null) ? $c['code'] : '';
+    }
+
+    /* ------------------------------------------------------------ senders' requests and travellers' offers (D24, D25) */
+
+    /** open | accepted | cancelled | expired (an open request past its last date). */
+    public static function requestState(array $r, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $st = in_array($r['status'] ?? 'open', ['open', 'accepted', 'cancelled'], true) ? ($r['status'] ?? 'open') : 'open';
+        $to = ($r['dateTo'] ?? null) instanceof \DateTimeInterface ? $r['dateTo'] : null;
+        return $st === 'open' && $to && $to->getTimestamp() < $now->getTimestamp() ? 'expired' : $st;
+    }
+
+    /** The open requests of a section, the newest first. [id => request] */
+    public static function openRequests($sectionId, \DateTimeInterface $now = null)
+    {
+        if (!preg_match(self::DOC, (string)$sectionId)) {
+            return [];
+        }
+        $rows = array_filter(EventShop::query('carpool_parcel_requests', ['sectionId' => (string)$sectionId, 'status' => 'open'], 500), function ($r) use ($now) {
+            return self::requestState($r, $now) === 'open';
+        });
+        uasort($rows, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
+        return $rows;
+    }
+
+    public static function ts($v)
+    {
+        return $v instanceof \DateTimeInterface ? $v->getTimestamp() : 0;
+    }
+
+    /** The regions a section's requests may be in: [regionId => name], the section's regions with a currency. */
+    public static function sectionRegions(array $section)
+    {
+        $out = [];
+        foreach (array_filter((array)($section['regionIds'] ?? []), function ($x) { return is_string($x) && preg_match(self::DOC, $x); }) as $rid) {
+            [$code, , $name] = self::regionCurrency($rid);
+            if ($code !== '') {
+                $out[$rid] = $name ?: $rid;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * A sender posts a request (D24): from, to (places), the date window, the item type and quantity, the contents, the
+     * receiver, an optional budget. Returns the request id, or [errors].
+     */
+    public static function createRequest($sectionId, $customerId, array $in, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $section = self::section($sectionId);
+        $parcel = $section ? self::parcelSettings($section) : null;
+        if (!$parcel || !$parcel['enabled']) {
+            throw new \RuntimeException(trans('lang.cp_ride_unavailable'));
+        }
+        $e = [];
+        $place = function ($k) use ($in) {
+            $lat = $in[$k . 'Lat'] ?? null;
+            $lng = $in[$k . 'Lng'] ?? null;
+            $name = mb_substr(trim((string)($in[$k . 'Name'] ?? '')), 0, 120);
+            return is_numeric($lat) && is_numeric($lng) && abs($lat) <= 90 && abs($lng) <= 180 && $name !== '' ? ['name' => $name, 'latitude' => (float)$lat, 'longitude' => (float)$lng] : null;
+        };
+        $from = $place('from');
+        $to = $place('to');
+        if (!$from || !$to) {
+            $e[] = trans('lang.cp_choose_place');
+        }
+        $tz = new \DateTimeZone(config('app.timezone'));
+        $d1 = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($in['dateFrom'] ?? ''), $tz);
+        $d2 = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($in['dateTo'] ?? ''), $tz);
+        $today = $now->setTimezone($tz)->setTime(0, 0);
+        if (!$d1 || !$d2 || $d2 < $d1 || $d2 < $today || $d2 > $today->modify('+1 year')) {
+            $e[] = trans('lang.cp_err_dates');
+        }
+        $cats = self::parcelCategories($parcel);
+        $cid = (string)($in['categoryId'] ?? '');
+        $u = self::unitOf($parcel, $cid);
+        $qty = isset($cats[$cid]) ? self::cleanQty($u['unit'], $in['quantity'] ?? null, $u['unit'] === 'kg' ? $parcel['maxWeightKg'] : 50, $parcel) : null;
+        if (!isset($cats[$cid])) {
+            $e[] = trans('lang.cp_err_category');
+        } elseif ($qty === null) {
+            $e[] = trans('lang.cp_qty_invalid', ['max' => self::qtyText($u['unit'] === 'kg' ? $parcel['maxWeightKg'] : 50, $u['unit'], $u['bagKg'])]);
+        }
+        [$contents, $receiver, $de] = self::parcelDetails($in);
+        $e = array_merge($e, $de);
+        $regions = self::sectionRegions($section);
+        $rid = isset($regions[(string)($in['regionId'] ?? '')]) ? (string)$in['regionId'] : (string)array_key_first($regions);
+        [$code] = self::regionCurrency($rid);
+        $budget = trim((string)($in['budget'] ?? ''));
+        if ($budget !== '' && (!is_numeric($budget) || $budget <= 0 || $budget > 100000000)) {
+            $e[] = trans('lang.cp_err_budget');
+        }
+        if ($rid === '' || $code === '') {
+            $e[] = trans('lang.cp_ride_unavailable');
+        }
+        if ($e) {
+            return array_values(array_unique($e));
+        }
+        $ms = (int)floor(microtime(true) * 1000);
+        $id = 'cpr_' . $ms . '_' . self::random(10);
+        $utc = new \DateTimeZone('UTC');
+        $doc = ['id' => $id, 'senderId' => (string)$customerId, 'sectionId' => (string)$sectionId, 'regionId' => $rid, 'currency' => $code, 'from' => $from, 'to' => $to,
+            'dateFrom' => $d1->setTimezone($utc), 'dateTo' => $d2->setTime(23, 59, 59)->setTimezone($utc), 'categoryId' => $cid, 'categoryTitle' => $cats[$cid],
+            'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'quantity' => $qty, 'contents' => $contents, 'receiver' => $receiver,
+            'budget' => $budget === '' ? null : round((float)$budget, self::decimals($code)), 'status' => 'open', 'source' => 'website',
+            'createdAt' => $now->setTimezone($utc), 'updatedAt' => $now->setTimezone($utc)];
+        $r = self::http()->post(self::base() . '/carpool_parcel_requests?documentId=' . $id, ['fields' => array_map([self::class, 'encode'], $doc)]);
+        if (!$r->successful()) {
+            throw new \RuntimeException(trans('lang.cp_book_failed'));
+        }
+        return $id;
+    }
+
+    /** The request and its offers (the newest first). */
+    public static function requestWithOffers($requestId)
+    {
+        $r = preg_match(self::REQUEST_ID, (string)$requestId) || preg_match(self::DOC, (string)$requestId) ? self::get('carpool_parcel_requests/' . $requestId) : null;
+        if (!$r) {
+            throw new \RuntimeException(trans('lang.cp_unknown'));
+        }
+        $r['id'] = (string)$requestId;
+        $offers = EventShop::query('carpool_parcel_offers', ['requestId' => (string)$requestId], 200);
+        uasort($offers, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
+        return [$r, $offers];
+    }
+
+    /** A traveller's published rides of a section, departing later (to make an offer on). [id => ride] */
+    public static function travellerRides($sectionId, $uid, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        if (!preg_match(self::DOC, (string)$uid) || !preg_match(self::DOC, (string)$sectionId)) {
+            return [];
+        }
+        return array_filter(EventShop::query('carpool_rides', ['driverId' => (string)$uid, 'status' => 'published'], 200), function ($r) use ($sectionId, $now) {
+            return ($r['sectionId'] ?? '') === $sectionId && ($r['departureAt'] ?? null) instanceof \DateTimeInterface && $r['departureAt']->getTimestamp() > $now->getTimestamp();
+        });
+    }
+
+    /**
+     * A traveller makes (or replaces) an offer on an open request, on one of their published rides (D24, D25): the total
+     * price for the request's quantity, within the limits per unit, and a note. Returns the offer id.
+     */
+    public static function makeOffer($requestId, $uid, $rideId, $price, $note, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        [$r, $offers] = self::requestWithOffers($requestId);
+        $section = self::section($r['sectionId'] ?? '');
+        if (!$section || self::requestState($r, $now) !== 'open') {
+            throw new \RuntimeException(trans('lang.cp_request_not_open'));
+        }
+        if ((string)$uid === (string)($r['senderId'] ?? '')) {
+            throw new \RuntimeException(trans('lang.cp_own_request'));
+        }
+        $me = preg_match(self::DOC, (string)$uid) ? self::get('users/' . $uid) : null;
+        if (!$me || (self::settings($section)['publishNeedsVerification'] && ($me['carpoolDocumentVerify'] ?? null) !== true)) {
+            throw new \RuntimeException(trans('lang.cp_offer_needs_verification'));
+        }
+        $rides = self::travellerRides($r['sectionId'], $uid, $now);
+        if (!isset($rides[(string)$rideId])) {
+            throw new \RuntimeException(trans('lang.cp_offer_choose_ride'));
+        }
+        $parcel = self::parcelSettings($section);
+        $d = self::decimals((string)($r['currency'] ?? ''));
+        $price = is_numeric($price) ? round((float)$price, $d) : 0;
+        $qty = is_numeric($r['quantity'] ?? null) && $r['quantity'] > 0 ? (float)$r['quantity'] : 1.0;
+        if ($price <= 0 || !self::priceAllowed($parcel, (string)($r['regionId'] ?? ''), (string)($r['categoryId'] ?? ''), $price / $qty)) {
+            throw new \RuntimeException(trans('lang.cp_offer_price_invalid'));
+        }
+        foreach ($offers as $oid => $o) {   // one offer per traveller: an older pending one is withdrawn
+            if (($o['travellerId'] ?? '') === (string)$uid && ($o['status'] ?? '') === 'pending') {
+                self::patch('carpool_parcel_offers/' . $oid, ['status' => 'withdrawn', 'updatedAt' => $now->setTimezone(new \DateTimeZone('UTC'))]);
+            }
+        }
+        $id = 'cpo_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
+        $utc = $now->setTimezone(new \DateTimeZone('UTC'));
+        $res = self::http()->post(self::base() . '/carpool_parcel_offers?documentId=' . $id, ['fields' => array_map([self::class, 'encode'], [
+            'id' => $id, 'requestId' => (string)$requestId, 'travellerId' => (string)$uid, 'rideId' => (string)$rideId, 'price' => $price,
+            'currency' => (string)($r['currency'] ?? ''), 'note' => mb_substr(trim((string)$note), 0, 300), 'status' => 'pending', 'source' => 'website',
+            'createdAt' => $utc, 'updatedAt' => $utc,
+        ])]);
+        if (!$res->successful()) {
+            throw new \RuntimeException(trans('lang.cp_book_failed'));
+        }
+        return $id;
+    }
+
+    /** The traveller withdraws their pending offer. */
+    public static function withdrawOffer($offerId, $uid)
+    {
+        $o = preg_match(self::OFFER_ID, (string)$offerId) || preg_match(self::DOC, (string)$offerId) ? self::get('carpool_parcel_offers/' . $offerId) : null;
+        if (!$o || (string)($o['travellerId'] ?? '') !== (string)$uid || ($o['status'] ?? '') !== 'pending') {
+            throw new \RuntimeException(trans('lang.cp_unknown'));
+        }
+        self::patch('carpool_parcel_offers/' . $offerId, ['status' => 'withdrawn', 'updatedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]);
+        return (string)($o['requestId'] ?? '');
+    }
+
+    /** The sender closes their open request. */
+    public static function closeRequest($requestId, $uid)
+    {
+        [$r] = self::requestWithOffers($requestId);
+        if ((string)($r['senderId'] ?? '') !== (string)$uid || ($r['status'] ?? 'open') !== 'open') {
+            throw new \RuntimeException(trans('lang.cp_request_not_open'));
+        }
+        self::patch('carpool_parcel_requests/' . $requestId, ['status' => 'cancelled', 'cancelledBy' => 'sender', 'updatedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]);
+    }
+
+    /** The sender accepts an offer and pays it (D24): the checkout of an accepted parcel on the traveller's ride. */
+    public static function offerCheckout($requestId, $offerId, $customerId, $method, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        [$r, $offers] = self::requestWithOffers($requestId);
+        if ((string)($r['senderId'] ?? '') !== (string)$customerId || self::requestState($r, $now) !== 'open') {
+            throw new \RuntimeException(trans('lang.cp_request_not_open'));
+        }
+        $o = $offers[(string)$offerId] ?? null;
+        if (!$o || ($o['status'] ?? '') !== 'pending') {
+            throw new \RuntimeException(trans('lang.cp_offer_gone'));
+        }
+        $ride = preg_match(self::DOC, (string)($o['rideId'] ?? '')) ? self::get('carpool_rides/' . $o['rideId']) : null;
+        $section = self::section($r['sectionId'] ?? '');
+        if (!$ride || !$section || ($ride['status'] ?? '') !== 'published' || !($ride['departureAt'] ?? null) instanceof \DateTimeInterface
+            || $ride['departureAt']->getTimestamp() <= $now->getTimestamp() || (string)($ride['driverId'] ?? '') !== (string)($o['travellerId'] ?? '')) {
+            throw new \RuntimeException(trans('lang.cp_offer_gone'));
+        }
+        $customer = self::parcelCustomer($customerId, $ride, $section);
+        $cur = (string)($r['currency'] ?? '');
+        if (!isset(self::methods(['currency' => $cur, 'regionId' => (string)($r['regionId'] ?? '')])[$method])) {
+            throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
+        }
+        $d = self::decimals($cur);
+        $total = round((float)$o['price'], $d);
+        [$commission, $rate] = self::parcelCommission(self::parcelSettings($section), $total, $cur);
+        $qty = (float)($r['quantity'] ?? 0);
+        return self::openParcelCheckout([
+            'rideId' => (string)$o['rideId'], 'driverId' => (string)$o['travellerId'], 'customerId' => (string)$customerId, 'requestId' => (string)$requestId, 'offerId' => (string)$offerId,
+            'categoryId' => (string)($r['categoryId'] ?? ''), 'categoryTitle' => (string)($r['categoryTitle'] ?? ''), 'unit' => (string)($r['unit'] ?? 'kg'), 'bagKg' => $r['bagKg'] ?? null,
+            'quantity' => $qty, 'unitPrice' => $qty > 0 ? round($total / $qty, 2) : $total,
+            'weightKg' => ($r['unit'] ?? 'kg') === 'kg' ? $qty : (($r['unit'] ?? '') === 'bag' ? round($qty * (float)($r['bagKg'] ?? 0), 2) : null),
+            'pickupIndex' => null, 'dropoffIndex' => null, 'pickup' => $r['from'] ?? [], 'dropoff' => $r['to'] ?? [], 'contents' => (string)($r['contents'] ?? ''),
+            'receiver' => is_array($r['receiver'] ?? null) ? $r['receiver'] : ['name' => '', 'phone' => ''],
+            'subTotal' => self::money($total, $d), 'commission' => self::money($commission, $d), 'commissionRate' => $rate, 'amount' => self::money($total, $d),
+            'currency' => $cur, 'regionId' => (string)($r['regionId'] ?? ''), 'sectionId' => (string)($r['sectionId'] ?? ''),
+            'departureAt' => \DateTimeImmutable::createFromInterface($ride['departureAt'])->setTimezone(new \DateTimeZone('UTC')),
+        ], $method, $customer, 'Spideli parcel: ' . mb_substr(self::placeName($r['from'] ?? '') . ' - ' . self::placeName($r['to'] ?? ''), 0, 80));
+    }
+
+    public static function placeName($p)
+    {
+        return is_array($p) ? trim((string)($p['name'] ?? '')) : (string)$p;
+    }
+
+    /** Public cards of people (first name, initials, photo, rating) for the Quishiba-style lists: [uid => card]. */
+    public static function peopleOf(array $ids)
+    {
+        $out = [];
+        foreach (array_slice(array_values(array_unique(array_filter(array_map('strval', $ids), function ($x) { return preg_match(self::DOC, $x); }))), 0, 100) as $uid) {
+            $c = self::driverCard(self::get('users/' . $uid) ?: []);
+            $c['initials'] = mb_strtoupper(mb_substr($c['firstName'] ?: '?', 0, 2));
+            $out[$uid] = $c;
+        }
+        return $out;
+    }
+
+    /** The customer's own requests, the newest first. */
+    public static function myRequests($customerId)
+    {
+        if (!preg_match(self::DOC, (string)$customerId)) {
+            return [];
+        }
+        $rows = EventShop::query('carpool_parcel_requests', ['senderId' => (string)$customerId], 200);
+        uasort($rows, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
+        return $rows;
     }
 
     /* ------------------------------------------------------------ checkout */
@@ -653,7 +992,11 @@ class CarpoolShop extends ProviderSubscription
         $uid = (string)$c['customerId'];
         $isParcel = ($c['kind'] ?? '') === 'parcel';   // OF3 b
         $seats = $isParcel ? 0 : (int)$c['seats'];
-        $weight = $isParcel ? (float)($c['weightKg'] ?? 0) : 0.0;
+        $catId = (string)($c['categoryId'] ?? '');
+        $qty = $isParcel ? (float)($c['quantity'] ?? 0) : 0.0;
+        $fromOffer = $isParcel && !empty($c['offerId']) && !empty($c['requestId']);   // D24: an offer accepted on a request
+        $reqPath = $fromOffer ? 'carpool_parcel_requests/' . $c['requestId'] : '';
+        $offerPath = $fromOffer ? 'carpool_parcel_offers/' . $c['offerId'] : '';
         $code = $isParcel ? str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT) : '';   // D14: the receiver's delivery code
         $http = self::http();
         $d = self::decimals($cur);
@@ -665,9 +1008,9 @@ class CarpoolShop extends ProviderSubscription
             if (!$tx) {
                 throw new \RuntimeException(trans('lang.cp_book_failed'));
             }
-            $read = $http->post(self::base() . ':batchGet', ['transaction' => $tx, 'documents' => [
+            $read = $http->post(self::base() . ':batchGet', ['transaction' => $tx, 'documents' => array_merge([
                 self::name('carpool_checkouts/' . $id), self::name('carpool_rides/' . $rideId), self::name('users/' . $uid),
-            ]])->json();
+            ], $fromOffer ? [self::name($reqPath), self::name($offerPath)] : [])])->json();
             $docs = [];
             foreach ((array)$read as $row) {
                 if (isset($row['found'])) {
@@ -690,8 +1033,23 @@ class CarpoolShop extends ProviderSubscription
             }
             $balance = self::number($customer['wallet_amount'] ?? 0);
             $dep = $ride && ($ride['departureAt'] ?? null) instanceof \DateTimeInterface ? $ride['departureAt']->getTimestamp() : 0;
-            $seatsOk = $ride && ($ride['status'] ?? '') === 'published' && $dep > time()
-                && ($isParcel ? self::parcelFreeKg($ride) + 0.0001 >= $weight : self::freeSeats($ride) >= $seats);
+            if ($fromOffer) {   // the request still open and the offer still pending: no room check (the traveller offered it)
+                $req = $docs[$reqPath] ?? null;
+                $off = $docs[$offerPath] ?? null;
+                $room = $req && ($req['status'] ?? '') === 'open' && $off && ($off['status'] ?? '') === 'pending';
+            } elseif ($isParcel) {   // room left on the ride's offer for this item type
+                $offerQty = 0.0;
+                foreach ((array)($ride['parcelOffers'] ?? []) as $po) {
+                    if ((string)($po['categoryId'] ?? '') === $catId && is_numeric($po['quantity'] ?? null)) {
+                        $offerQty = (float)$po['quantity'];
+                    }
+                }
+                $bookedMap = is_array($ride['parcelBooked'] ?? null) ? $ride['parcelBooked'] : [];
+                $room = $offerQty - (float)($bookedMap[$catId] ?? 0) + 0.0001 >= $qty;
+            } else {
+                $room = self::freeSeats($ride ?: []) >= $seats;
+            }
+            $seatsOk = $ride && ($ride['status'] ?? '') === 'published' && $dep > time() && $room;
             $writes = [];
             if (!$seatsOk) {
                 if ($byWallet) {
@@ -722,24 +1080,42 @@ class CarpoolShop extends ProviderSubscription
                         'transactionUser' => 'user', 'order_id' => $bookingId, 'serviceType' => self::FLAG,
                     ])], 'currentDocument' => ['exists' => false], 'updateTransforms' => [$t('date')]];
                 }
-                $extra = $isParcel ? ['kind' => 'parcel', 'weightKg' => $weight, 'pricePerKg' => (float)($c['pricePerKg'] ?? 0), 'categoryId' => (string)($c['categoryId'] ?? ''),
-                    'categoryTitle' => (string)($c['categoryTitle'] ?? ''), 'contents' => (string)($c['contents'] ?? ''),
-                    'receiver' => is_array($c['receiver'] ?? null) ? $c['receiver'] : ['name' => '', 'phone' => ''], 'deliveryCodeAttempts' => 0] : [];
+                $extra = $isParcel ? ['kind' => 'parcel', 'categoryId' => $catId, 'categoryTitle' => (string)($c['categoryTitle'] ?? ''),
+                    'unit' => in_array($c['unit'] ?? '', self::PARCEL_UNITS, true) ? $c['unit'] : 'kg', 'bagKg' => is_numeric($c['bagKg'] ?? null) ? (float)$c['bagKg'] : null,
+                    'quantity' => $qty, 'unitPrice' => (float)($c['unitPrice'] ?? 0), 'weightKg' => is_numeric($c['weightKg'] ?? null) ? (float)$c['weightKg'] : null,
+                    'contents' => (string)($c['contents'] ?? ''), 'receiver' => is_array($c['receiver'] ?? null) ? $c['receiver'] : ['name' => '', 'phone' => ''],
+                    'deliveryCodeAttempts' => 0] + ($fromOffer ? ['requestId' => (string)$c['requestId'], 'offerId' => (string)$c['offerId']] : []) : [];
                 $writes[] = ['update' => ['name' => self::name('carpool_bookings/' . $bookingId), 'fields' => array_map([self::class, 'encode'], $extra + [
                     'id' => $bookingId, 'rideId' => $rideId, 'passengerId' => $uid, 'driverId' => (string)($ride['driverId'] ?? $c['driverId'] ?? ''),
                     'sectionId' => (string)($c['sectionId'] ?? ''), 'regionId' => (string)($c['regionId'] ?? ''), 'currency' => $cur, 'seats' => $isParcel ? null : $seats,
                     'pickup' => is_array($c['pickup'] ?? null) ? $c['pickup'] : [], 'dropoff' => is_array($c['dropoff'] ?? null) ? $c['dropoff'] : [],
-                    'pickupIndex' => (int)($c['pickupIndex'] ?? 0), 'dropoffIndex' => (int)($c['dropoffIndex'] ?? 0),
+                    'pickupIndex' => is_numeric($c['pickupIndex'] ?? null) ? (int)$c['pickupIndex'] : null, 'dropoffIndex' => is_numeric($c['dropoffIndex'] ?? null) ? (int)$c['dropoffIndex'] : null,
                     'seatPrice' => self::money((float)($c['seatPrice'] ?? 0), $d), 'subTotal' => self::money((float)($c['subTotal'] ?? $amount), $d),
                     'commission' => self::money((float)($c['commission'] ?? 0), $d), 'commissionRate' => is_array($c['commissionRate'] ?? null) ? $c['commissionRate'] : ['type' => 'fixed', 'commission' => 0],
                     'total' => self::money($amount, $d), 'departureAt' => $ride['departureAt'],
-                    'status' => 'requested', 'paymentStatus' => 'paid', 'paymentMethod' => (string)$c['method'], 'paymentReference' => $ref,
+                    'status' => $fromOffer ? 'accepted' : 'requested', 'paymentStatus' => 'paid', 'paymentMethod' => (string)$c['method'], 'paymentReference' => $ref,
                     'checkoutId' => $id, 'source' => 'website',
                 ])], 'currentDocument' => ['exists' => false], 'updateTransforms' => [$t('paidAt'), $t('createdAt'), $t('updatedAt')]];
-                $rideField = $isParcel ? ['bookedKg' => round((is_numeric($ride['bookedKg'] ?? null) ? (float)$ride['bookedKg'] : 0.0) + $weight, 2)]
-                    : ['bookedSeats' => (int)($ride['bookedSeats'] ?? 0) + $seats];
-                $writes[] = ['update' => ['name' => self::name('carpool_rides/' . $rideId), 'fields' => array_map([self::class, 'encode'], $rideField)],
-                    'updateMask' => ['fieldPaths' => array_keys($rideField)], 'currentDocument' => ['exists' => true], 'updateTransforms' => [$t('updatedAt')]];
+                if ($fromOffer && !is_array($ride['parcelOffers'] ?? null)) {
+                    // mirrors the admin's Carpool::releaseFields(), which gives this back on a cancel or refund
+                    $rideField = is_numeric($c['weightKg'] ?? null) ? ['bookedKg' => round((float)($ride['bookedKg'] ?? 0) + (float)$c['weightKg'], 2)] : [];
+                } elseif ($isParcel) {
+                    $bookedMap = is_array($ride['parcelBooked'] ?? null) ? $ride['parcelBooked'] : [];
+                    $bookedMap[$catId] = round((float)($bookedMap[$catId] ?? 0) + $qty, 2);
+                    $rideField = ['parcelBooked' => $bookedMap];
+                } else {
+                    $rideField = ['bookedSeats' => (int)($ride['bookedSeats'] ?? 0) + $seats];
+                }
+                if ($rideField) {
+                    $writes[] = ['update' => ['name' => self::name('carpool_rides/' . $rideId), 'fields' => array_map([self::class, 'encode'], $rideField)],
+                        'updateMask' => ['fieldPaths' => array_keys($rideField)], 'currentDocument' => ['exists' => true], 'updateTransforms' => [$t('updatedAt')]];
+                }
+                if ($fromOffer) {   // D24: the offer accepted, the request answered
+                    $writes[] = ['update' => ['name' => self::name($offerPath), 'fields' => array_map([self::class, 'encode'], ['status' => 'accepted', 'bookingId' => $bookingId])],
+                        'updateMask' => ['fieldPaths' => ['status', 'bookingId']], 'currentDocument' => ['exists' => true], 'updateTransforms' => [$t('updatedAt')]];
+                    $writes[] = ['update' => ['name' => self::name($reqPath), 'fields' => array_map([self::class, 'encode'], ['status' => 'accepted', 'acceptedOfferId' => (string)$c['offerId'], 'bookingId' => $bookingId])],
+                        'updateMask' => ['fieldPaths' => ['status', 'acceptedOfferId', 'bookingId']], 'currentDocument' => ['exists' => true], 'updateTransforms' => [$t('updatedAt')]];
+                }
                 if ($isParcel) {   // D14: the code's only copy, where no app but the sender's can read it
                     $writes[] = ['update' => ['name' => self::name(self::PARCEL_CODES . '/' . $bookingId), 'fields' => array_map([self::class, 'encode'], [
                         'code' => $code, 'bookingId' => $bookingId, 'senderId' => $uid, 'rideId' => $rideId,
@@ -752,6 +1128,15 @@ class CarpoolShop extends ProviderSubscription
             }
             $r = $http->post(self::base() . ':commit', ['transaction' => $tx, 'writes' => $writes]);
             if ($r->successful()) {
+                if ($fromOffer && $final === 'completed') {   // the other pending offers of the request are declined
+                    try {
+                        foreach (EventShop::query('carpool_parcel_offers', ['requestId' => (string)$c['requestId'], 'status' => 'pending'], 200) as $oid => $o) {
+                            self::patch('carpool_parcel_offers/' . $oid, ['status' => 'declined']);
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning('Carpool: other offers not declined: ' . $e->getMessage());
+                    }
+                }
                 return array_merge($now, ['status' => $final, 'paymentReference' => $ref], $isParcel && $final === 'completed' ? ['deliveryCode' => $code] : []);
             }
             if ($r->status() !== 409 && $r->status() !== 400) {

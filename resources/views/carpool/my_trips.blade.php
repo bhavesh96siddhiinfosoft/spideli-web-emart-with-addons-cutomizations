@@ -34,7 +34,7 @@
                         <div class="small text-muted">{{ CarpoolShop::display($dep) }}</div>
                         <div class="font-weight-bold" style="font-size:17px">{{ $b['pickup']['name'] ?? '' }} <i class="fa fa-long-arrow-right" style="color:var(--ev-accent)"></i> {{ $b['dropoff']['name'] ?? '' }}</div>
                         @php $isParcel = ($b['kind'] ?? '') === 'parcel'; @endphp
-                        <div class="small mt-1">@if ($isParcel)<span class="badge badge-light"><i class="fa fa-cube"></i> {{ trans('lang.cp_parcel_word') }}</span> {{ $kg($b['weightKg'] ?? 0) }} kg · {{ $b['categoryTitle'] ?? '' }}@else{{ trans('lang.cp_seats_n', ['n' => (int)($b['seats'] ?? 0)]) }}@endif · {{ RealEstateShop::price($b['total'] ?? null, $currencies[$code] ?? [], $code) }}
+                        <div class="small mt-1">@if ($isParcel)<span class="badge badge-light"><i class="fa fa-cube"></i> {{ trans('lang.cp_parcel_word') }}</span> {{ is_numeric($b['quantity'] ?? null) ? CarpoolShop::qtyText($b['quantity'], $b['unit'] ?? 'kg', $b['bagKg'] ?? null) : $kg($b['weightKg'] ?? 0) . ' kg' }} · {{ $b['categoryTitle'] ?? '' }}@else{{ trans('lang.cp_seats_n', ['n' => (int)($b['seats'] ?? 0)]) }}@endif · {{ RealEstateShop::price($b['total'] ?? null, $currencies[$code] ?? [], $code) }}
                             @if (!empty($ride['vehicle']['makeName'])) · {{ trim(($ride['vehicle']['makeName'] ?? '') . ' ' . ($ride['vehicle']['modelName'] ?? '')) }}@if ($st === 'accepted' && !empty($ride['vehicle']['plateNumber'])) · <strong>{{ $ride['vehicle']['plateNumber'] }}</strong>@endif @endif</div>
                     </div>
                     <div class="text-right">
@@ -62,6 +62,20 @@
         @empty
             <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_no_trips">{{ trans('lang.cp_no_trips') }}</div>
         @endforelse
+        {{-- the Quishiba way (user, 10 Dec): the customer's shipping requests and their offers --}}
+        @if (!empty($myRequests))
+            <h4 class="font-weight-bold mt-5 mb-3" id="cp_my_requests">{{ trans('lang.cp_my_requests') }}</h4>
+            @foreach ($myRequests as $rid => $rq)
+                @php $rs = CarpoolShop::requestState($rq); @endphp
+                <a href="{{ route('carpool.requests.show', $rid) }}" class="spd-ev-panel mb-3 d-block text-reset cp-my-request" id="myreq_{{ $rid }}" style="text-decoration:none">
+                    <div class="d-flex justify-content-between flex-wrap" style="gap:10px">
+                        <div><div class="font-weight-bold">{{ CarpoolShop::placeName($rq['from'] ?? '') }} <i class="fa fa-long-arrow-right" style="color:var(--ev-accent)"></i> {{ CarpoolShop::placeName($rq['to'] ?? '') }}</div>
+                            <div class="small">{{ $rq['categoryTitle'] ?? '' }} · {{ CarpoolShop::qtyText($rq['quantity'] ?? 0, $rq['unit'] ?? 'kg', $rq['bagKg'] ?? null) }} · {{ trans('lang.cp_needed_between', ['from' => CarpoolShop::display($rq['dateFrom'] ?? null, 'd/m/Y'), 'to' => CarpoolShop::display($rq['dateTo'] ?? null, 'd/m/Y')]) }}</div></div>
+                        <span class="badge {{ ['open' => 'badge-primary', 'accepted' => 'badge-success', 'cancelled' => 'badge-secondary', 'expired' => 'badge-light'][$rs] }} align-self-start">{{ trans('lang.cp_req_' . $rs) }}</span>
+                    </div>
+                </a>
+            @endforeach
+        @endif
     </div>
 </div>
 @include('layouts.footer')

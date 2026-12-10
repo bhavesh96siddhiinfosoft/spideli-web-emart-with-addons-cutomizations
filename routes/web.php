@@ -171,6 +171,14 @@ Route::get('carpool/checkout/{id}/done', [App\Http\Controllers\CarpoolShopContro
 Route::get('carpool/checkout/{id}/failed', [App\Http\Controllers\CarpoolShopController::class, 'failed'])->where('id', 'cpc_[0-9]+_[a-z0-9]{10}')->name('carpool.failed');
 Route::get('my-trips', [App\Http\Controllers\CarpoolShopController::class, 'myTrips'])->name('carpool.my-trips');
 Route::post('my-trips/{id}/cancel', [App\Http\Controllers\CarpoolShopController::class, 'cancel'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.cancel');
+// Carpool parcels the Quishiba way (user, 10 Dec): senders' requests and travellers' offers
+Route::get('carpool/requests/new', [App\Http\Controllers\CarpoolShopController::class, 'requestNew'])->name('carpool.requests.new');
+Route::post('carpool/requests', [App\Http\Controllers\CarpoolShopController::class, 'requestStore'])->middleware('throttle:10,1')->name('carpool.requests.store');
+Route::get('carpool/requests/{id}', [App\Http\Controllers\CarpoolShopController::class, 'requestShow'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('carpool.requests.show');
+Route::post('carpool/requests/{id}/offer', [App\Http\Controllers\CarpoolShopController::class, 'offerStore'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.store');
+Route::post('carpool/requests/{id}/close', [App\Http\Controllers\CarpoolShopController::class, 'requestClose'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.requests.close');
+Route::post('carpool/requests/{id}/offers/{offerId}/accept', [App\Http\Controllers\CarpoolShopController::class, 'offerAccept'])->where(['id' => '[A-Za-z0-9_-]{1,128}', 'offerId' => '[A-Za-z0-9_-]{1,128}'])->middleware('throttle:20,1')->name('carpool.offers.accept');
+Route::post('carpool/offers/{id}/withdraw', [App\Http\Controllers\CarpoolShopController::class, 'offerWithdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.withdraw');
 
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');
