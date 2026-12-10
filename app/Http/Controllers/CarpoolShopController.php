@@ -21,7 +21,7 @@ class CarpoolShopController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('auth')->except(['home', 'ride', 'requestShow']);
+        $this->middleware('auth')->except(['home', 'ride', 'requestShow', 'requestsMore']);
     }
 
     public function home(Request $request)
@@ -41,7 +41,9 @@ class CarpoolShopController extends Controller
             $categories = $parcelOn ? CarpoolShop::parcelCategories($parcel) : [];
             if ($q['mode'] === 'parcel') {   // OF3 b, the Quishiba way: the trips with item types, and the senders' requests
                 $results = $section ? CarpoolShop::searchParcels($sectionId, $q) : [];
-                $requests = $section ? CarpoolShop::openRequests($sectionId) : [];
+                $all = $section ? CarpoolShop::openRequests($sectionId, null, self::visitorRegion()) : [];
+                $requests = array_slice($all, 0, self::REQUESTS_PAGE, true);
+                $requestsMore = count($all) > self::REQUESTS_PAGE;
                 $people = CarpoolShop::peopleOf(array_merge(array_map(function ($r) { return (string)($r['ride']['driverId'] ?? ''); }, $results), array_column($requests, 'senderId')));
             } else {
                 $results = $section ? CarpoolShop::search($sectionId, $q, $user) : [];
@@ -59,7 +61,46 @@ class CarpoolShopController extends Controller
         }
         return view('carpool.home', ['q' => $q, 'results' => $results, 'error' => $error, 'currencies' => $cur,
             'searched' => $q['from'] || $q['to'] || $q['date'] !== '', 'parcelOn' => $parcelOn ?? false,
-            'categories' => $categories ?? [], 'requests' => $requests ?? [], 'people' => $people ?? []]);
+            'categories' => $categories ?? [], 'requests' => $requests ?? [], 'people' => $people ?? [], 'requestsMore' => $requestsMore ?? false]);
+    }
+
+    /** Shipping requests shown at a time on the home, and per "View more" (user, 10 Dec, as on Quishiba). */
+    const REQUESTS_PAGE = 6;
+
+    /** The visitor's region as the site's region detection keeps it (cookie active_region_id); '' = unknown, show all. */
+    public static function visitorRegion()
+    {
+        $r = (string)($_COOKIE['active_region_id'] ?? '');
+        return preg_match(CarpoolShop::DOC, $r) ? $r : '';
+    }
+
+    /** "View more": the next shipping requests' cards from ?offset, as HTML, and the next offset (null = no more). */
+    public function requestsMore(Request $request)
+    {
+        $offset = max(0, min(5000, (int)$request->query('offset', 0)));
+        $sectionId = (string)($_COOKIE['section_id'] ?? '');
+        $html = '';
+        $next = null;
+        try {
+            $section = CarpoolShop::section($sectionId);
+            $all = $section ? CarpoolShop::openRequests($sectionId, null, self::visitorRegion()) : [];
+            $page = array_slice($all, $offset, self::REQUESTS_PAGE, true);
+            $people = CarpoolShop::peopleOf(array_column($page, 'senderId'));
+            $cur = [];
+            foreach ($page as $rq) {
+                $code = strtoupper((string)($rq['currency'] ?? ''));
+                if ($code !== '' && !isset($cur[$code])) {
+                    $cur[$code] = self::currencyData($code);
+                }
+            }
+            foreach ($page as $rid => $rq) {
+                $html .= view('carpool._request_card', ['rid' => $rid, 'rq' => $rq, 'people' => $people, 'currencies' => $cur])->render();
+            }
+            $next = $offset + count($page) < count($all) ? $offset + count($page) : null;
+        } catch (\Throwable $e) {
+            Log::warning('Carpool requests more: ' . $e->getMessage());
+        }
+        return response()->json(['html' => $html, 'next' => $next]);
     }
 
     public function ride(Request $request, $id)

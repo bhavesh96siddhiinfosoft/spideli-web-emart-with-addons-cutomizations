@@ -172,6 +172,7 @@ Route::get('carpool/checkout/{id}/failed', [App\Http\Controllers\CarpoolShopCont
 Route::get('my-trips', [App\Http\Controllers\CarpoolShopController::class, 'myTrips'])->name('carpool.my-trips');
 Route::post('my-trips/{id}/cancel', [App\Http\Controllers\CarpoolShopController::class, 'cancel'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.cancel');
 // Carpool parcels the Quishiba way (user, 10 Dec): senders' requests and travellers' offers
+Route::get('carpool/requests/more', [App\Http\Controllers\CarpoolShopController::class, 'requestsMore'])->middleware('throttle:60,1')->name('carpool.requests.more');   // View more (6 at a time)
 Route::get('carpool/requests/new', [App\Http\Controllers\CarpoolShopController::class, 'requestNew'])->name('carpool.requests.new');
 Route::post('carpool/requests', [App\Http\Controllers\CarpoolShopController::class, 'requestStore'])->middleware('throttle:10,1')->name('carpool.requests.store');
 Route::get('carpool/requests/{id}', [App\Http\Controllers\CarpoolShopController::class, 'requestShow'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('carpool.requests.show');

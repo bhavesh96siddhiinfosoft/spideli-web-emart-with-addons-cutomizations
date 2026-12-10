@@ -1823,4 +1823,6 @@ return [
     'cp_offer_accepted' => 'Accepted and paid',
     'cp_offer_declined' => 'Not chosen',
     'cp_offer_withdrawn' => 'Withdrawn',
+    // Carpool: View more shipping requests (user, 10 Dec)
+    'cp_view_more' => 'View more',
 ];

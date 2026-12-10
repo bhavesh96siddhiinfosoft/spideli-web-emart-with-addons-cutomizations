@@ -1638,4 +1638,6 @@ return [
     'cp_offer_accepted' => 'مقبول ومدفوع',
     'cp_offer_declined' => 'لم يُختر',
     'cp_offer_withdrawn' => 'مسحوب',
+    // Carpool: View more shipping requests (user, 10 Dec)
+    'cp_view_more' => 'عرض المزيد',
 ];

@@ -670,14 +670,14 @@ class CarpoolShop extends ProviderSubscription
         return $st === 'open' && $to && $to->getTimestamp() < $now->getTimestamp() ? 'expired' : $st;
     }
 
-    /** The open requests of a section, the newest first. [id => request] */
-    public static function openRequests($sectionId, \DateTimeInterface $now = null)
+    /** The open requests of a section (only those of $regionId when given), the newest first. [id => request] */
+    public static function openRequests($sectionId, \DateTimeInterface $now = null, $regionId = '')
     {
         if (!preg_match(self::DOC, (string)$sectionId)) {
             return [];
         }
-        $rows = array_filter(EventShop::query('carpool_parcel_requests', ['sectionId' => (string)$sectionId, 'status' => 'open'], 500), function ($r) use ($now) {
-            return self::requestState($r, $now) === 'open';
+        $rows = array_filter(EventShop::query('carpool_parcel_requests', ['sectionId' => (string)$sectionId, 'status' => 'open'], 500), function ($r) use ($now, $regionId) {
+            return self::requestState($r, $now) === 'open' && ((string)$regionId === '' || (string)($r['regionId'] ?? '') === (string)$regionId);
         });
         uasort($rows, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
         return $rows;

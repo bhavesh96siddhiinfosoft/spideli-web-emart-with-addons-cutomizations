@@ -1806,4 +1806,6 @@ return [
     'cp_offer_accepted' => 'Acceptée et payée',
     'cp_offer_declined' => 'Non retenue',
     'cp_offer_withdrawn' => 'Retirée',
+    // Carpool: View more shipping requests (user, 10 Dec)
+    'cp_view_more' => 'Voir plus',
 ];

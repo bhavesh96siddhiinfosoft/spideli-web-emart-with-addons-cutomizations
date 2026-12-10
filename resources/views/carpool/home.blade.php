@@ -199,36 +199,17 @@
         </div>
         @else
         <div class="row" id="cp_requests">
+            {{-- 6 cards, then "View more" loads 6 more (user, 10 Dec, as on Quishiba); only the visitor's region when it is known --}}
             @forelse ($requests as $rid => $rq)
-                @php
-                    $who = $people[(string)($rq['senderId'] ?? '')] ?? ['firstName' => '', 'initials' => '?', 'photo' => ''];
-                    $code = strtoupper((string)($rq['currency'] ?? ''));
-                    $ago = ($rq['createdAt'] ?? null) instanceof DateTimeInterface ? (int)floor((time() - $rq['createdAt']->getTimestamp()) / 86400) : null;
-                @endphp
-                <div class="col-lg-4 col-md-6 mb-4">
-                    <div class="qs-card cp-request-card" id="rq_{{ $rid }}">
-                        <div class="d-flex align-items-center mb-2" style="gap:10px">
-                            @if ($who['photo'] !== '')<img src="{{ $who['photo'] }}" alt="" class="qs-av">@else<span class="qs-av">{{ $who['initials'] }}</span>@endif
-                            <strong>{{ $who['firstName'] }}</strong>
-                            <span class="qs-pill ml-auto"><i class="fa fa-search"></i> {{ trans('lang.cp_searching') }}</span>
-                        </div>
-                        <div class="font-weight-bold mb-2" style="font-size:17px">{{ mb_strimwidth((string)($rq['contents'] ?? ''), 0, 70, '…') }}</div>
-                        <div class="qs-place"><i class="fa fa-map-marker" style="color:#22a06b"></i> {{ CarpoolShop::placeName($rq['from'] ?? '') }}</div>
-                        <div class="qs-line"></div>
-                        <div class="qs-place mb-2"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ CarpoolShop::placeName($rq['to'] ?? '') }}</div>
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span><i class="fa {{ preg_match('/^fa-[a-z0-9-]{1,40}$/', (string)($rq['categoryIcon'] ?? '')) ? $rq['categoryIcon'] : 'fa-cube' }}" style="color:#e0a800"></i> {{ $rq['categoryTitle'] ?? '' }} ({{ CarpoolShop::qtyText($rq['quantity'] ?? 0, $rq['unit'] ?? 'kg', $rq['bagKg'] ?? null) }})</span>
-                            @if (is_numeric($rq['budget'] ?? null))<strong class="qs-green">{{ RealEstateShop::price($rq['budget'], $currencies[$code] ?? [], $code) }}</strong>@endif
-                        </div>
-                        <div class="small text-muted"><i class="fa fa-calendar"></i> {{ trans('lang.cp_needed_between', ['from' => CarpoolShop::display($rq['dateFrom'] ?? null, 'd/m/Y'), 'to' => CarpoolShop::display($rq['dateTo'] ?? null, 'd/m/Y')]) }}</div>
-                        @if ($ago !== null)<div class="small text-muted text-center mt-1">{{ $ago <= 0 ? trans('lang.cp_posted_today') : trans('lang.cp_posted_days', ['n' => $ago]) }}</div>@endif
-                        <a href="{{ route('carpool.requests.show', $rid) }}" class="qs-offer-btn mt-3"><i class="fa fa-eye"></i> {{ trans('lang.cp_make_offer') }}</a>
-                    </div>
-                </div>
+                @include('carpool._request_card', ['rid' => $rid, 'rq' => $rq, 'people' => $people, 'currencies' => $currencies])
             @empty
                 <div class="col-12"><div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_no_requests">{{ trans('lang.cp_no_requests_yet') }}</div></div>
             @endforelse
         </div>
+        @if ($requestsMore)
+            <div class="text-center mb-5"><button type="button" class="cp-outline-btn" style="margin:0" id="cp_requests_more" data-url="{{ route('carpool.requests.more') }}" data-offset="{{ count($requests) }}">
+                <i class="fa fa-angle-down mr-1"></i> {{ trans('lang.cp_view_more') }}</button></div>
+        @endif
         @endif
         @else
         <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
@@ -263,6 +244,23 @@
     </div>
 </div>
 @include('layouts.footer')
+<script>
+/* "View more" shipping requests: the next cards from the server, appended; the button goes when there are no more */
+(function () {
+    var btn = document.getElementById('cp_requests_more');
+    if (!btn) { return; }
+    btn.addEventListener('click', function () {
+        btn.disabled = true;
+        fetch(btn.getAttribute('data-url') + '?offset=' + encodeURIComponent(btn.getAttribute('data-offset')), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                document.getElementById('cp_requests').insertAdjacentHTML('beforeend', d.html || '');
+                if (d.next === null || d.next === undefined) { btn.parentNode.removeChild(btn); } else { btn.setAttribute('data-offset', d.next); btn.disabled = false; }
+            })
+            .catch(function () { btn.disabled = false; });
+    });
+})();
+</script>
 <script>
 (function () {
     /* Google places (loaded by the footer): the chosen place's name and coordinates; typing again clears them. */
