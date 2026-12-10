@@ -66,12 +66,53 @@
                 </div>
             </div>
         @empty
+            @if (!$reservations)
             <div class="text-center py-5" id="re_no_requests">
                 <img src="{{ asset('img/realestate_placeholder.png') }}" alt="" style="width:140px;opacity:.85">
                 <p class="text-muted mt-3">{{ trans('lang.re_no_requests') }}</p>
                 <a href="{{ url('/') }}" class="btn btn-primary">{{ trans('lang.re_browse') }}</a>
             </div>
+            @endif
         @endforelse
+        {{-- RE6 (client, 10 Dec): the customer's pre-sale reservations; the agency (or the owner) confirms with the deposit paid to it outside Spideli --}}
+        @if ($reservations)
+            @php $rb = ['requested' => 'warning', 'confirmed' => 'success', 'refused' => 'danger', 'cancelled' => 'secondary']; @endphp
+            <h5 class="font-weight-bold mt-4 mb-3" id="my_reservations">{{ trans('lang.rps_my_reservations') }}</h5>
+            @foreach ($reservations as $rid => $r)
+                @php
+                    $rs = array_key_exists($r['status'] ?? '', $rb) ? $r['status'] : 'requested';
+                    $rcur = strtoupper((string)($r['currency'] ?? ''));
+                    $dep = is_array($r['deposit'] ?? null) ? $r['deposit'] : [];
+                @endphp
+                <div class="spd-ev-panel mb-3 re-reservation" id="rsv_{{ $rid }}">
+                    <div class="d-flex flex-wrap align-items-start">
+                        @if ($r['project']['photo'] !== '')<img src="{{ $r['project']['photo'] }}" alt="" style="width:90px;height:70px;object-fit:cover;border-radius:10px" class="mr-3 mb-2" onerror="this.onerror=null;this.src='{{ asset('img/realestate_placeholder.png') }}'">@endif
+                        <div class="flex-grow-1">
+                            <div class="mb-1"><span class="badge badge-{{ $rb[$rs] }}">{{ trans('lang.rps_res_' . $rs) }}</span> <span class="spd-ev-cat mb-0">{{ trans('lang.rps_kind') }}</span></div>
+                            <h6 class="font-weight-bold mb-1">{{ $r['unit']['title'] }} ·
+                                @if ($r['project']['public'])<a href="{{ route('re.project', $r['projectId']) }}">{{ $r['project']['title'] }}</a>@else{{ $r['project']['title'] }}@endif</h6>
+                            <div class="small text-muted">{{ $r['project']['city'] }} · {{ trans('lang.re_sent_on') }} {{ ($r['createdAt'] ?? null) instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($r['createdAt'])->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y, H:i') : '' }}</div>
+                            @if (is_numeric($r['unit']['price']))<div class="small mt-1">{{ trans('lang.re_sale_price') }}: {{ RealEstateShop::price($r['unit']['price'], $currencies[$rcur] ?? [], $rcur) }}</div>@endif
+                            @if (!empty($r['message']) && is_string($r['message']))<div class="small text-muted mt-1" style="white-space:pre-line">{{ $r['message'] }}</div>@endif
+                            @if ($rs === 'requested')<div class="small mt-1">{{ trans('lang.rps_waiting') }}</div>@endif
+                            @if ($rs === 'confirmed')
+                                <div class="mt-2 p-2 small" style="background:var(--ev-accent-soft);border-radius:10px">{{ trans('lang.rps_confirmed_help') }}
+                                    @if (is_numeric($dep['amount'] ?? null) && $dep['amount'] > 0)<div class="rps-deposit">{{ trans('lang.rps_deposit_line', ['amount' => RealEstateShop::price($dep['amount'], $currencies[$rcur] ?? [], $rcur), 'date' => $dep['paidOn'] ?? '']) }}</div>@endif</div>
+                            @endif
+                            @if (in_array($rs, ['refused', 'cancelled'], true) && !empty($r['answer']) && is_string($r['answer']))
+                                <div class="mt-2 p-2 small" style="background:var(--ev-accent-soft);border-radius:10px"><strong class="d-block">{{ trans('lang.re_answer') }}</strong>{{ $r['answer'] }}</div>
+                            @endif
+                        </div>
+                        @if ($rs === 'requested')
+                            <form method="POST" action="{{ route('re.reservation.cancel', $rid) }}" class="ml-auto rps-cancel-form" onsubmit="return confirm({{ json_encode(trans('lang.re_cancel_confirm')) }})">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{{ trans('lang.re_cancel') }}</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        @endif
     </div>
 </div>
 @include('layouts.footer')

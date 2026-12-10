@@ -28,11 +28,12 @@ class RealEstateShopController extends Controller
     {
         $sectionId = (string)($_COOKIE['section_id'] ?? '');
         $error = null;
-        $properties = $types = $banners = [];
+        $properties = $types = $banners = $projects = [];
         try {
             $properties = RealEstateShop::properties($sectionId);
             $types = RealEstateShop::types();
             $banners = EventShop::banners($sectionId);
+            $projects = \App\Services\RealEstateProjectShop::projects($sectionId);   // RE6: construction projects and pre-sales
         } catch (\Throwable $e) {
             Log::warning('Real Estate home: ' . $e->getMessage());
             $error = trans('lang.re_read_error');
@@ -54,7 +55,8 @@ class RealEstateShopController extends Controller
             'banners' => $banners,
             'f' => $f,
             'filtered' => $filtered,
-            'currencies' => $this->currencies($properties),
+            'currencies' => $this->currencies(array_merge(array_values($properties), array_values($projects))),
+            'projects' => $filtered ? [] : $projects,
             'error' => $error,
         ]);
     }
@@ -130,12 +132,13 @@ class RealEstateShopController extends Controller
     {
         try {
             $rows = RealEstateShop::myRequests($this->customerId());
+            $reservations = \App\Services\RealEstateProjectShop::myReservations($this->customerId());   // RE6: pre-sale reservations
         } catch (\Throwable $e) {
             Log::warning('My property requests: ' . $e->getMessage());
             return $this->result(false, trans('lang.re_read_error'));
         }
-        $currencies = $this->currencies(array_map(function ($r) { return ['currency' => $r['currency'] ?? '']; }, $rows));
-        return view('realestate.my_requests', ['rows' => $rows, 'currencies' => $currencies, 'ok' => session('re_ok'), 'error' => session('re_error')]);
+        $currencies = $this->currencies(array_map(function ($r) { return ['currency' => $r['currency'] ?? '']; }, array_merge(array_values($rows), array_values($reservations))));
+        return view('realestate.my_requests', ['rows' => $rows, 'reservations' => $reservations, 'currencies' => $currencies, 'ok' => session('re_ok'), 'error' => session('re_error')]);
     }
 
     public function cancel($requestId)

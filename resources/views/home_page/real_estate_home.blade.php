@@ -97,6 +97,17 @@
             </section>
         @endif
 
+        {{-- RE6 (client, 10 Dec): construction projects and pre-sales (the basics only, D35) --}}
+        @if (!empty($projects))
+            <section class="most-popular-store-section" id="re_projects_section">
+                <div class="container">
+                    <div class="title d-flex align-items-center"><h5>{{ trans('lang.rps_title') }}</h5>
+                        <span class="see-all ml-auto"><a href="{{ route('re.projects') }}" id="re_projects_all">{{ trans('lang.rps_see_all') }}</a></span></div>
+                    <div class="row spd-ev-grid" id="re_projects">@foreach (array_slice($projects, 0, 4, true) as $p)@include('realestate._project_card', ['p' => $p])@endforeach</div>
+                </div>
+            </section>
+        @endif
+
         @if (!empty($banners['middle']))
             <section class="middle-banners">
                 <div class="container">
@@ -149,6 +160,7 @@
         } catch (e) {
             console.log('real estate region', e);
         }
+        if (!$('#re_projects .re-card').length) { $('#re_projects_section').remove(); }
         if (!$('#featured_properties .re-card').length) { $('#featured_properties').closest('section').remove(); }
         if (!$('#all_properties .re-card').length) { $('#no_properties').show(); }
         if ($.fn.slick) {
