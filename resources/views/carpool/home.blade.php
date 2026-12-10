@@ -42,10 +42,12 @@
     .cp-route { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
     .cp-route i { color: var(--ev-accent); }
     .cp-price { font-weight: 700; font-size: 18px; color: var(--ev-accent); white-space: nowrap; }
-    .qs-tabs { display: flex; justify-content: center; gap: 0; background: #f1f2f6; border-radius: 14px; padding: 6px; max-width: 600px; margin: 0 auto; }
-    .qs-tabs a { flex: 1; text-align: center; padding: 10px 14px; border-radius: 10px; color: #596780; font-weight: 500; }
-    .qs-tabs a.active { background: #fff; color: #14142b; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-    .qs-tabs a:hover { text-decoration: none; }
+    /* the parcel lists' tabs: the same look as the search box's tabs (.cp-tab), as links */
+    .cp-list-tabs { display: flex; border-bottom: 1px solid #e9ecf5; }
+    .cp-list-tab { padding: 14px 24px; font-size: 15px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: #596780; position: relative; }
+    .cp-list-tab:hover { color: var(--ev-accent); text-decoration: none; }
+    .cp-list-tab.active { color: var(--ev-accent); }
+    .cp-list-tab.active:after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ev-accent); }
     .qs-card { background: #fff; border: 1px solid #e9ecf5; border-radius: 18px; padding: 18px; height: 100%; display: flex; flex-direction: column; }
     .qs-av { width: 46px; height: 46px; border-radius: 50%; background: var(--ev-accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; object-fit: cover; flex: none; }
     .qs-place { display: flex; align-items: center; gap: 8px; font-weight: 600; }
@@ -158,10 +160,10 @@
         @php $pq = function (array $set) use ($q) { return url('/') . '?' . http_build_query(array_filter(array_merge(['mode' => 'parcel', 'fromName' => $q['from']['name'] ?? null, 'fromLat' => $q['from']['latitude'] ?? null,
             'fromLng' => $q['from']['longitude'] ?? null, 'toName' => $q['to']['name'] ?? null, 'toLat' => $q['to']['latitude'] ?? null, 'toLng' => $q['to']['longitude'] ?? null,
             'date' => $q['date'] ?: null, 'type' => $q['categoryId'] ?: null, 'qty' => $q['quantity']], $set), function ($v) { return $v !== null && $v !== ''; })); }; @endphp
-        <h3 class="font-weight-bold text-center mt-5 mb-3">{{ trans('lang.cp_available_trips') }}</h3>
-        <div class="qs-tabs mb-4" role="tablist">
-            <a href="{{ $pq(['tab' => null]) }}" class="{{ $q['tab'] === 'trips' ? 'active' : '' }}" id="qs_tab_trips">✈️ {{ trans('lang.cp_tab_trips') }}</a>
-            <a href="{{ $pq(['tab' => 'requests']) }}" class="{{ $q['tab'] === 'requests' ? 'active' : '' }}" id="qs_tab_requests">📦 {{ trans('lang.cp_tab_requests') }}</a>
+        {{-- Spideli's own tabs, as the search box's (user, 10 Dec: not Quishiba's pill tabs and title) --}}
+        <div class="cp-list-tabs mt-5 mb-4" role="tablist">
+            <a href="{{ $pq(['tab' => null]) }}" class="cp-list-tab {{ $q['tab'] === 'trips' ? 'active' : '' }}" id="qs_tab_trips" role="tab"><i class="fa fa-car mr-2"></i>{{ trans('lang.cp_tab_trips') }}</a>
+            <a href="{{ $pq(['tab' => 'requests']) }}" class="cp-list-tab {{ $q['tab'] === 'requests' ? 'active' : '' }}" id="qs_tab_requests" role="tab"><i class="fa fa-cube mr-2"></i>{{ trans('lang.cp_tab_requests') }}</a>
         </div>
         @if ($q['tab'] === 'trips')
         <div class="row" id="cp_results">
