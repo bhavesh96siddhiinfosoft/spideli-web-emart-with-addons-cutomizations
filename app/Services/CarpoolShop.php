@@ -367,7 +367,7 @@ class CarpoolShop extends ProviderSubscription
         uasort($rows, function ($a, $b) {
             return [(int)($a['order'] ?? 0), mb_strtolower((string)($a['title'] ?? ''))] <=> [(int)($b['order'] ?? 0), mb_strtolower((string)($b['title'] ?? ''))];
         });
-        $out = ['categoryIds' => [], 'units' => [], 'priceLimits' => [], 'titles' => [], 'icons' => []];
+        $out = ['categoryIds' => [], 'units' => [], 'priceLimits' => [], 'titles' => [], 'icons' => [], 'maxKg' => []];
         $num = function ($v) { return is_numeric($v) && $v >= 0 ? (float)$v : null; };
         foreach ($rows as $id => $t) {
             $id = (string)$id;
@@ -379,6 +379,8 @@ class CarpoolShop extends ProviderSubscription
             $bag = $unit === 'bag' && is_numeric($t['bagKg'] ?? null) && $t['bagKg'] > 0 ? (float)$t['bagKg'] : null;
             $out['categoryIds'][] = $id;
             $out['units'][$id] = ['unit' => $unit === 'bag' && $bag === null ? 'item' : $unit, 'bagKg' => $bag];
+            // the maximum weight per parcel of a per-kg type (user, 10 Dec: moved from the section to the item type)
+            $out['maxKg'][$id] = is_numeric($t['maxWeightKg'] ?? null) && $t['maxWeightKg'] > 0 ? (float)$t['maxWeightKg'] : null;
             $out['titles'][$id] = $title;
             $out['icons'][$id] = preg_match('/^fa-[a-z0-9-]{1,40}$/', (string)($t['icon'] ?? '')) ? $t['icon'] : 'fa-cube';
             foreach ((array)($t['priceLimits'] ?? []) as $rid => $l) {
@@ -388,6 +390,13 @@ class CarpoolShop extends ProviderSubscription
             }
         }
         return $out;
+    }
+
+    /** The heaviest parcel of a per-kg item type: its own maximum, else the section's old one (20 kg by default). */
+    public static function maxKgOf(array $parcel, $categoryId)
+    {
+        $m = $parcel['maxKg'][(string)$categoryId] ?? null;
+        return $m !== null ? (float)$m : (float)($parcel['maxWeightKg'] ?? 20.0);
     }
 
     /** An item type's icon (Font Awesome class), a box when unknown. */
@@ -436,7 +445,7 @@ class CarpoolShop extends ProviderSubscription
             }
             $u = self::unitOf($parcel, $cid);
             $b = is_numeric($booked[$cid] ?? null) ? (float)$booked[$cid] : 0.0;
-            $out[$cid] = ['categoryId' => $cid, 'title' => $categories[$cid], 'icon' => self::iconOf($parcel, $cid), 'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'price' => (float)$o['price'],
+            $out[$cid] = ['categoryId' => $cid, 'title' => $categories[$cid], 'icon' => self::iconOf($parcel, $cid), 'unit' => $u['unit'], 'bagKg' => $u['bagKg'], 'maxKg' => self::maxKgOf($parcel, $cid), 'price' => (float)$o['price'],
                 'quantity' => (float)$o['quantity'], 'booked' => $b, 'free' => max(0.0, round((float)$o['quantity'] - $b, 2))];
         }
         return $out;
@@ -453,13 +462,13 @@ class CarpoolShop extends ProviderSubscription
     }
 
     /** A quantity in its unit: kg to 0.1 kg (at most the max per parcel), items and bags whole; null when not valid. */
-    public static function cleanQty($unit, $q, $max, array $parcel)
+    public static function cleanQty($unit, $q, $max, array $parcel, $categoryId = null)
     {
         if (!is_numeric($q)) {
             return null;
         }
         $q = $unit === 'kg' ? round((float)$q, 1) : (float)(int)$q;
-        $limit = $unit === 'kg' ? min($max, $parcel['maxWeightKg']) : $max;
+        $limit = $unit === 'kg' ? min($max, self::maxKgOf($parcel, $categoryId)) : $max;
         return $q >= ($unit === 'kg' ? 0.1 : 1) && $q <= $limit + 0.0001 ? $q : null;
     }
 
@@ -533,9 +542,9 @@ class CarpoolShop extends ProviderSubscription
         if ($i < 0 || $j <= $i || $j > count($pts) - 1) {
             throw new \RuntimeException(trans('lang.cp_part_invalid'));
         }
-        $qty = self::cleanQty($o['unit'], $quantity, $o['free'], $parcel);
+        $qty = self::cleanQty($o['unit'], $quantity, $o['free'], $parcel, $o['categoryId']);
         if ($qty === null) {
-            throw new \RuntimeException(trans('lang.cp_qty_invalid', ['max' => self::qtyText($o['unit'] === 'kg' ? min($o['free'], $parcel['maxWeightKg']) : $o['free'], $o['unit'], $o['bagKg'])]));
+            throw new \RuntimeException(trans('lang.cp_qty_invalid', ['max' => self::qtyText($o['unit'] === 'kg' ? min($o['free'], self::maxKgOf($parcel, $o['categoryId'])) : $o['free'], $o['unit'], $o['bagKg'])]));
         }
         [$code, $cur, $rname] = self::regionCurrency((string)($ride['regionId'] ?? ''));
         if ($code === '' || (($ride['currency'] ?? '') !== '' && strtoupper((string)$ride['currency']) !== $code)) {
@@ -726,11 +735,11 @@ class CarpoolShop extends ProviderSubscription
         $cats = self::parcelCategories($parcel);
         $cid = (string)($in['categoryId'] ?? '');
         $u = self::unitOf($parcel, $cid);
-        $qty = isset($cats[$cid]) ? self::cleanQty($u['unit'], $in['quantity'] ?? null, $u['unit'] === 'kg' ? $parcel['maxWeightKg'] : 50, $parcel) : null;
+        $qty = isset($cats[$cid]) ? self::cleanQty($u['unit'], $in['quantity'] ?? null, $u['unit'] === 'kg' ? self::maxKgOf($parcel, $cid) : 50, $parcel, $cid) : null;
         if (!isset($cats[$cid])) {
             $e[] = trans('lang.cp_err_category');
         } elseif ($qty === null) {
-            $e[] = trans('lang.cp_qty_invalid', ['max' => self::qtyText($u['unit'] === 'kg' ? $parcel['maxWeightKg'] : 50, $u['unit'], $u['bagKg'])]);
+            $e[] = trans('lang.cp_qty_invalid', ['max' => self::qtyText($u['unit'] === 'kg' ? self::maxKgOf($parcel, $cid) : 50, $u['unit'], $u['bagKg'])]);
         }
         [$contents, $receiver, $de] = self::parcelDetails($in);
         $e = array_merge($e, $de);

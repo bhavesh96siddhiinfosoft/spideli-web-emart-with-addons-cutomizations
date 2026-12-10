@@ -266,7 +266,7 @@ class CarpoolShopController extends Controller
             $units[$cid] = CarpoolShop::unitOf($parcel, $cid);
         }
         return view('carpool.request_new', ['categories' => $categories, 'units' => $units, 'regions' => CarpoolShop::sectionRegions($section),
-            'maxKg' => $parcel['maxWeightKg'], 'errors_list' => session('cp_errors', [])]);
+            'errors_list' => session('cp_errors', [])]);
     }
 
     public function requestStore(Request $request)

@@ -86,7 +86,7 @@
                                     @foreach ($offer['offers'] as $cid => $o)<option value="{{ $cid }}" {{ $cid === $it['categoryId'] ? 'selected' : '' }}>{{ $o['title'] }}</option>@endforeach
                                 </select></div>
                             <div class="form-group col-5"><label class="small" for="cp_qty_i">{{ trans('lang.cp_quantity') }} ({{ trans('lang.cp_per_' . $it['unit']) }})</label>
-                                <input type="number" class="form-control" id="cp_qty_i" name="qty" min="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" max="{{ $kg($it['unit'] === 'kg' ? min($it['free'], $offer['parcel']['maxWeightKg']) : $it['free']) }}" step="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" value="{{ $kg($offer['quantity']) }}" onchange="this.form.submit()"></div>
+                                <input type="number" class="form-control" id="cp_qty_i" name="qty" min="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" max="{{ $kg($it['unit'] === 'kg' ? min($it['free'], $it['maxKg']) : $it['free']) }}" step="{{ $it['unit'] === 'kg' ? '0.1' : '1' }}" value="{{ $kg($offer['quantity']) }}" onchange="this.form.submit()"></div>
                         </div>
                     </form>
                     <div class="d-flex justify-content-between small text-muted"><span>{{ $money($it['price']) }} × {{ App\Services\CarpoolShop::qtyText($offer['quantity'], $it['unit'], $it['bagKg']) }}</span></div>
