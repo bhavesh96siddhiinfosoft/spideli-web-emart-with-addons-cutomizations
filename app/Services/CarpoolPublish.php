@@ -102,10 +102,20 @@ class CarpoolPublish extends CarpoolShop
 
     /* ------------------------------------------------------------ writing */
 
-    /** "Add vehicle" (Poolmate's step 1 button): a car of the customer, as the app writes it. Returns [id, car] or [errors]. */
-    public static function addVehicle($uid, array $section, array $in)
+    /**
+     * "Add vehicle" (Poolmate's step 1 button and the carpool profile): a car of the customer, as the app writes it; with $editId
+     * (the profile's Edit) that car of the customer is updated instead. Returns [id, car] or [errors].
+     */
+    public static function addVehicle($uid, array $section, array $in, $editId = null)
     {
         $e = [];
+        $old = null;
+        if ($editId !== null) {
+            $old = preg_match(self::DOC, (string)$editId) ? self::get('carpool_vehicles/' . $editId) : null;
+            if (!$old || (string)($old['userId'] ?? '') !== (string)$uid) {
+                return [trans('lang.cp_pub_err_vehicle')];
+            }
+        }
         $types = self::vehicleTypes($section['id'] ?? '');
         [$makes, $models] = self::catalogue();
         $typeId = (string)($in['vehicleTypeId'] ?? '');
@@ -136,17 +146,27 @@ class CarpoolPublish extends CarpoolShop
         if ($seats < 2 || $seats > 9) {
             $e[] = trans('lang.cp_veh_err_seats');
         }
-        $region = self::userRegion(self::get('users/' . $uid) ?: null, $section, (string)($_COOKIE['active_region_id'] ?? ''), (string)($in['regionId'] ?? ''));
+        $region = self::userRegion(self::get('users/' . $uid) ?: null, $section, (string)($_COOKIE['active_region_id'] ?? ''), (string)($in['regionId'] ?? ($old['regionId'] ?? '')));
         if (!$region) {
             $e[] = trans('lang.cp_pub_err_region');
         }
         if ($e) {
             return array_values(array_unique($e));
         }
-        $id = 'cpv_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
+        $id = $old ? (string)$editId : 'cpv_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
         $car = ['id' => $id, 'userId' => (string)$uid, 'regionId' => $region['id'], 'vehicleTypeId' => $typeId, 'makeId' => $makeId, 'makeName' => $makes[$makeId],
             'modelId' => $modelId, 'modelName' => $models[$modelId]['name'], 'plateNumber' => $plate, 'color' => $color, 'year' => $year, 'seats' => $seats, 'photos' => [],
             'source' => 'website'];
+        if ($old) {
+            unset($car['id'], $car['userId'], $car['source'], $car['photos']);
+            $r = self::http()->post(self::base() . ':commit', ['writes' => [['update' => ['name' => self::name('carpool_vehicles/' . $id), 'fields' => array_map([self::class, 'encode'], $car)],
+                'updateMask' => ['fieldPaths' => array_keys($car)], 'currentDocument' => ['exists' => true],
+                'updateTransforms' => [['fieldPath' => 'updatedAt', 'setToServerValue' => 'REQUEST_TIME']]]]]);
+            if (!$r->successful()) {
+                throw new \RuntimeException(trans('lang.cp_pub_failed'));
+            }
+            return [$id, $car + $old];
+        }
         self::create('carpool_vehicles/' . $id, $car);
         return [$id, $car];
     }

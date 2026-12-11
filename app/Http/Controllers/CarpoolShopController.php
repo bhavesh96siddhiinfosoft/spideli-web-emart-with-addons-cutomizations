@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\VendorUsers;
+use App\Services\CarpoolProfile;
 use App\Services\CarpoolPublish;
 use App\Services\CarpoolShop;
 use Illuminate\Http\Request;
@@ -92,6 +93,83 @@ class CarpoolShopController extends Controller
         }
         [$id, $car] = $res;
         return response()->json(['id' => $id, 'label' => trim($car['makeName'] . ' ' . $car['modelName']) . ' · ' . $car['plateNumber'], 'seats' => $car['seats'], 'vehicleTypeId' => $car['vehicleTypeId']]);
+    }
+
+    /**
+     * The carpool profile (user, 11 Dec, as the Poolmate web; only in the Carpool section): Verification (the carpool documents),
+     * Vehicles, Preferences. ?tab=docs|vehicles|prefs.
+     */
+    public function profile(Request $request)
+    {
+        $section = CarpoolShop::section((string)($_COOKIE['section_id'] ?? ''));
+        if (!$section) {
+            return $this->result(false, trans('lang.cp_prof_only_carpool'));
+        }
+        $uid = $this->customerId();
+        try {
+            $user = CarpoolShop::get('users/' . $uid) ?: [];
+            $data = ['uid' => $uid, 'user' => $user, 'state' => CarpoolProfile::state($user), 'types' => CarpoolProfile::documentTypes(), 'mine' => CarpoolProfile::myDocuments($uid),
+                'vehicles' => CarpoolProfile::vehicles($uid), 'vtypes' => CarpoolProfile::vehicleTypes($section['id']), 'catalogue' => CarpoolProfile::catalogue(),
+                'needsDocs' => CarpoolShop::settings($section)['publishNeedsVerification'], 'region' => CarpoolShop::userRegion($user, $section, self::visitorRegion()),
+                'regionChoices' => CarpoolShop::sectionRegions($section)];
+        } catch (\Throwable $e) {
+            Log::warning('Carpool profile: ' . $e->getMessage());
+            return $this->result(false, trans('lang.cp_read_error'));
+        }
+        $tab = in_array($request->query('tab'), ['docs', 'vehicles', 'prefs'], true) ? $request->query('tab') : (session('cp_prof_tab') ?: 'docs');
+        return view('carpool.profile', $data + ['tab' => $tab, 'ok' => session('cp_prof_ok'), 'errors_list' => session('cp_prof_errors', [])]);
+    }
+
+    /** Verification tab: "Submit for verification". */
+    public function profileDocuments(Request $request)
+    {
+        return $this->profileDo('docs', function ($uid) use ($request) {
+            $n = CarpoolProfile::submitDocuments($uid, ['front' => (array)$request->input('front', []), 'back' => (array)$request->input('back', [])]);
+            return is_int($n) ? trans('lang.cp_docs_sent') : $n;
+        });
+    }
+
+    /** Preferences tab: bio, gender, travel preferences. */
+    public function profileSave(Request $request)
+    {
+        return $this->profileDo('prefs', function ($uid) use ($request) {
+            $r = CarpoolProfile::saveProfile($uid, $request->all());
+            return $r === true ? trans('lang.cp_prof_saved') : $r;
+        });
+    }
+
+    /** Vehicles tab: add (no id) or edit a car. */
+    public function profileVehicle(Request $request, $id = null)
+    {
+        return $this->profileDo('vehicles', function ($uid, $section) use ($request, $id) {
+            $r = CarpoolProfile::addVehicle($uid, $section, $request->all(), $id);
+            return isset($r[1]) && is_array($r[1]) ? trans($id ? 'lang.cp_veh_updated' : 'lang.cp_veh_added') : $r;
+        });
+    }
+
+    /** Vehicles tab: delete a car (not one a ride to come uses). */
+    public function profileVehicleDelete($id)
+    {
+        return $this->profileDo('vehicles', function ($uid) use ($id) {
+            $r = CarpoolProfile::deleteVehicle($uid, $id);
+            return $r === true ? trans('lang.cp_veh_deleted') : $r;
+        });
+    }
+
+    /** Runs a profile action for the signed-in customer in the Carpool section; back to the tab with the message or the errors. */
+    protected function profileDo($tab, callable $fn)
+    {
+        $section = CarpoolShop::section((string)($_COOKIE['section_id'] ?? ''));
+        $back = route('carpool.profile', ['tab' => $tab]);
+        if (!$section) {
+            return redirect()->to($back)->with('cp_prof_errors', [trans('lang.cp_prof_only_carpool')]);
+        }
+        try {
+            $res = $fn($this->customerId(), $section);
+        } catch (\Throwable $e) {
+            return redirect()->to($back)->withInput()->with('cp_prof_errors', [$this->message($e, 'cp_pub_failed')]);
+        }
+        return is_array($res) ? redirect()->to($back)->withInput()->with('cp_prof_errors', $res) : redirect()->to($back)->with('cp_prof_ok', $res);
     }
 
     /** Publish a ride (Poolmate's step 4): back to the Publish tab with "My published rides", or with the errors. */

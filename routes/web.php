@@ -193,6 +193,12 @@ Route::post('my-trips/{id}/cancel', [App\Http\Controllers\CarpoolShopController:
 // Carpool parcels the Quishiba way (user, 10 Dec): senders' requests and travellers' offers
 // Carpool (user, 11 Dec): publish a ride on the website, as the Poolmate web (Add vehicle, then the 4 steps)
 Route::post('carpool/vehicles', [App\Http\Controllers\CarpoolShopController::class, 'vehicleStore'])->middleware('throttle:10,1')->name('carpool.vehicles.store');
+// Carpool profile (user, 11 Dec, as the Poolmate web; only in the Carpool section): documents, vehicles, preferences
+Route::get('carpool/profile', [App\Http\Controllers\CarpoolShopController::class, 'profile'])->name('carpool.profile');
+Route::post('carpool/profile/documents', [App\Http\Controllers\CarpoolShopController::class, 'profileDocuments'])->middleware('throttle:10,1')->name('carpool.profile.documents');
+Route::post('carpool/profile', [App\Http\Controllers\CarpoolShopController::class, 'profileSave'])->middleware('throttle:20,1')->name('carpool.profile.save');
+Route::post('carpool/profile/vehicles/{id?}', [App\Http\Controllers\CarpoolShopController::class, 'profileVehicle'])->where('id', 'cpv_[0-9]+_[a-z0-9]{10}|[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.profile.vehicle');
+Route::post('carpool/profile/vehicles/{id}/delete', [App\Http\Controllers\CarpoolShopController::class, 'profileVehicleDelete'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.profile.vehicle.delete');
 Route::post('carpool/publish', [App\Http\Controllers\CarpoolShopController::class, 'publish'])->middleware('throttle:10,1')->name('carpool.publish');
 Route::get('carpool/requests/more', [App\Http\Controllers\CarpoolShopController::class, 'requestsMore'])->middleware('throttle:60,1')->name('carpool.requests.more');   // View more (6 at a time)
 Route::get('carpool/requests/new', [App\Http\Controllers\CarpoolShopController::class, 'requestNew'])->name('carpool.requests.new');

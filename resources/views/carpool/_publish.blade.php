@@ -27,7 +27,9 @@
     <a href="{{ route('login') }}" class="cp-search-btn d-inline-block" id="cp_pub_login" style="margin-top:8px">{{ trans('lang.cp_pub_login') }}</a>
 @elseif (!$pub['can'][0])
     <p class="mb-2"><strong>{{ trans('lang.cp_publish_title') }}</strong></p>
-    <div class="alert alert-warning mb-0" id="cp_pub_blocked">{{ trans('lang.' . $pub['can'][1]) }}</div>
+    <div class="alert alert-warning" id="cp_pub_blocked">{{ trans('lang.' . $pub['can'][1]) }}</div>
+    {{-- (user, 11 Dec) the documents are sent from the website too: the carpool profile, as the Poolmate web --}}
+    <a href="{{ route('carpool.profile', ['tab' => 'docs']) }}" class="cp-search-btn d-inline-block" style="margin-top:0" id="cp_pub_profile">{{ trans('lang.cp_pub_go_profile') }}</a>
 @else
     @php
         [$makes, $models] = $pub['catalogue'];
