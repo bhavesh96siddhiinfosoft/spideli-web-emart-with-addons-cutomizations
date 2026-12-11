@@ -722,11 +722,15 @@ class CarpoolShop extends ProviderSubscription
      * regions that the customer belongs to (users.regionIds), else the one of their country (users.countryISOCode = the
      * region's countryCode); null when none. ['id', 'name', 'currency', 'country' (ISO), 'dialCode' (e.g. "91")].
      */
-    public static function userRegion(array $user = null, array $section = null)
+    public static function userRegion(array $user = null, array $section = null, $visitorRegion = '', $chosen = '')
     {
         if (!$user || !$section) {
             return null;
         }
+        // which of the section's regions (user, 11 Dec: carpooling works in every region the admin set on the section):
+        // 1. one of the account's regions; 2. the region chosen in the site's header (cookie active_region_id); 3. the
+        // account's country (ISO code, then its phone code) = a region's country; 4. the only region of the section;
+        // 5. the region the customer picks on the form among the section's regions ($chosen); else none.
         $regions = self::sectionRegions($section);
         $pick = null;
         foreach ((array)($user['regionIds'] ?? []) as $rid) {
@@ -735,16 +739,32 @@ class CarpoolShop extends ProviderSubscription
                 break;
             }
         }
+        if ($pick === null && is_string($visitorRegion) && isset($regions[$visitorRegion])) {
+            $pick = $visitorRegion;
+        }
         $docs = [];
         if ($pick === null) {
             $iso = strtoupper((string)($user['countryISOCode'] ?? ''));
+            $phone = preg_match('/^\+?([0-9]{1,4})$/', (string)($user['countryCode'] ?? ''), $m) ? $m[1] : '';
+            $byPhone = null;
             foreach (array_keys($regions) as $rid) {
                 $docs[$rid] = self::get('regions/' . $rid) ?: [];
-                if ($iso !== '' && strtoupper((string)($docs[$rid]['countryCode'] ?? '')) === $iso) {
+                $rc = strtoupper((string)($docs[$rid]['countryCode'] ?? ''));
+                if ($iso !== '' && $rc === $iso) {
                     $pick = $rid;
                     break;
                 }
+                if ($byPhone === null && $phone !== '' && $rc !== '' && self::dialCode($rc) === $phone) {
+                    $byPhone = $rid;
+                }
             }
+            $pick = $pick ?? $byPhone;
+        }
+        if ($pick === null && count($regions) === 1) {
+            $pick = array_key_first($regions);
+        }
+        if ($pick === null && is_string($chosen) && isset($regions[$chosen])) {
+            $pick = $chosen;
         }
         if ($pick === null) {
             return null;
@@ -800,7 +820,8 @@ class CarpoolShop extends ProviderSubscription
             $e[] = trans('lang.cp_qty_invalid', ['max' => self::qtyText($u['unit'] === 'kg' ? self::maxKgOf($parcel, $cid) : 50, $u['unit'], $u['bagKg'])]);
         }
         // the region is the customer's (not chosen); the receiver's phone gets the region's dial code (user, 10 Dec)
-        $region = self::userRegion(preg_match(self::DOC, (string)$customerId) ? (self::get('users/' . $customerId) ?: null) : null, $section);
+        $region = self::userRegion(preg_match(self::DOC, (string)$customerId) ? (self::get('users/' . $customerId) ?: null) : null, $section,
+            (string)($_COOKIE['active_region_id'] ?? ''), (string)($in['regionId'] ?? ''));
         $raw = trim((string)($in['receiverPhone'] ?? ''));
         if ($region && $region['dialCode'] !== '' && strpos($raw, '+' . $region['dialCode']) === 0) {
             $raw = substr($raw, strlen($region['dialCode']) + 1);   // typed with its "+code" anyway: not twice

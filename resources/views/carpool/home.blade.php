@@ -3,12 +3,14 @@
 @include('events._styles')
 {{-- Carpool (OF3 a, built from Poolmate): the home of a Carpool section. The search (from, to: Google places; date; seats)
      and the rides that fit (CarpoolShopController::home, CarpoolShop::search); without a search, the next rides. Publishing
-     a ride is done in the app. --}}
+     a ride: on the website too since 11 Dec (carpool._publish). --}}
 @php
     use App\Services\CarpoolShop;
     use App\Services\RealEstateShop;
     $today = (new DateTimeImmutable('now', new DateTimeZone(config('app.timezone'))))->format('Y-m-d');
     $isParcel = $q['mode'] === 'parcel' && $parcelOn;   // OF3 b: the "Send a parcel" tab
+    $onPublish = $pane === 'publish';   // (user, 11 Dec) the Publish a ride tab open (after publishing, or ?pane=publish)
+    $active = $onPublish ? 'publish' : ($isParcel ? 'parcel' : 'find');
     $kg = function ($v) { return rtrim(rtrim(number_format((float)$v, 1, '.', ''), '0'), '.'); };
 @endphp
 {{-- Layout of the search (user, 9 Dec): Poolmate's web booking block (its home's hero + search card with the
@@ -70,11 +72,11 @@
             <div class="cp-tabs" role="tablist">
                 {{-- the lists under the box belong to a mode (Next rides / Trips and Shipping requests, built by the server): switching
                      between Find a ride and Send a parcel opens that mode (user, 11 Dec); Publish a ride only switches the box --}}
-                <button type="button" class="cp-tab {{ $isParcel ? '' : 'active' }}" data-pane="cp_pane_find" role="tab" @if ($isParcel) data-href="{{ url('/') }}" @endif id="cp_tab_find">{{ trans('lang.cp_find_title') }}</button>
-                @if ($parcelOn)<button type="button" class="cp-tab {{ $isParcel ? 'active' : '' }}" data-pane="cp_pane_parcel" role="tab" @if (!$isParcel) data-href="{{ url('/') . '?mode=parcel' }}" @endif id="cp_tab_parcel">{{ trans('lang.cp_parcel_tab') }}</button>@endif
-                <button type="button" class="cp-tab" data-pane="cp_pane_publish" role="tab">{{ trans('lang.cp_publish_tab') }}</button>
+                <button type="button" class="cp-tab {{ $active === 'find' ? 'active' : '' }}" data-pane="cp_pane_find" data-list="find" role="tab" @if ($isParcel) data-href="{{ url('/') }}" @endif id="cp_tab_find">{{ trans('lang.cp_find_title') }}</button>
+                @if ($parcelOn)<button type="button" class="cp-tab {{ $active === 'parcel' ? 'active' : '' }}" data-pane="cp_pane_parcel" data-list="parcel" role="tab" @if (!$isParcel) data-href="{{ url('/') . '?mode=parcel' }}" @endif id="cp_tab_parcel">{{ trans('lang.cp_parcel_tab') }}</button>@endif
+                <button type="button" class="cp-tab {{ $active === 'publish' ? 'active' : '' }}" data-pane="cp_pane_publish" data-list="publish" role="tab" id="cp_tab_publish">{{ trans('lang.cp_publish_tab') }}</button>
             </div>
-            <div class="cp-pane {{ $isParcel ? '' : 'active' }}" id="cp_pane_find">
+            <div class="cp-pane {{ $active === 'find' ? 'active' : '' }}" id="cp_pane_find">
                 @if ($error)<div class="alert alert-danger">{{ $error }}</div>@endif
                 <form method="GET" action="{{ url('/') }}" id="cpSearch">
                     <div class="form-row">
@@ -113,7 +115,7 @@
             </div>
             @if ($parcelOn)
             {{-- OF3 b (user, 9 Dec): a traveller going the parcel's way, with enough kg free --}}
-            <div class="cp-pane {{ $isParcel ? 'active' : '' }}" id="cp_pane_parcel">
+            <div class="cp-pane {{ $active === 'parcel' ? 'active' : '' }}" id="cp_pane_parcel">
                 <form method="GET" action="{{ url('/') }}" id="cpParcelSearch">
                     <input type="hidden" name="mode" value="parcel">
                     <div class="form-row">
@@ -151,13 +153,16 @@
                 </form>
             </div>
             @endif
-            <div class="cp-pane" id="cp_pane_publish">
-                <p class="mb-2"><strong>{{ trans('lang.cp_publish_title') }}</strong></p>
-                <p class="text-muted mb-0">{{ trans('lang.cp_publish_text') }}</p>
+            <div class="cp-pane {{ $active === 'publish' ? 'active' : '' }}" id="cp_pane_publish">
+                @include('carpool._publish')
             </div>
         </div>
 
+        {{-- one results section per tab (user, 11 Dec): Find a ride = today's and upcoming rides; Send a parcel = Trips / Shipping
+             requests; Publish a ride = My published rides. The tab script shows the active tab's section. --}}
+        <div class="cp-list" data-list="publish" style="{{ $active === 'publish' ? '' : 'display:none' }}">@include('carpool._my_rides')</div>
         @if ($isParcel)
+        <div class="cp-list" data-list="parcel" style="{{ $active === 'parcel' ? '' : 'display:none' }}">
         {{-- the Quishiba way (user, 10 Dec): Trips (rides with their item types) and Shipping requests --}}
         @php $pq = function (array $set) use ($q) { return url('/') . '?' . http_build_query(array_filter(array_merge(['mode' => 'parcel', 'fromName' => $q['from']['name'] ?? null, 'fromLat' => $q['from']['latitude'] ?? null,
             'fromLng' => $q['from']['longitude'] ?? null, 'toName' => $q['to']['name'] ?? null, 'toLat' => $q['to']['latitude'] ?? null, 'toLng' => $q['to']['longitude'] ?? null,
@@ -215,10 +220,20 @@
                 <i class="fa fa-angle-down mr-1"></i> {{ trans('lang.cp_view_more') }}</button></div>
         @endif
         @endif
+        </div>
         @else
-        <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_next_rides') }}</h5>
-        <div id="cp_results">
-            @forelse ($results as $r)
+        <div class="cp-list" data-list="find" style="{{ $active === 'find' ? '' : 'display:none' }}">
+        @php
+            // (user, 11 Dec) before a search: today's rides, then the upcoming ones; after a search: "{n} rides found"
+            $groups = $searched ? ['found' => $results] : ['today' => array_filter($results, function ($r) use ($today) { return CarpoolShop::display($r['ride']['departureAt'] ?? null, 'Y-m-d') === $today; }),
+                'upcoming' => array_filter($results, function ($r) use ($today) { return CarpoolShop::display($r['ride']['departureAt'] ?? null, 'Y-m-d') !== $today; })];
+        @endphp
+        @foreach ($groups as $g => $list)
+        @if ($g === 'found' || $list)
+        <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title_{{ $g }}">{{ $g === 'found' ? trans('lang.cp_rides_found', ['n' => count($results)]) : trans('lang.cp_rides_' . $g) }}</h5>
+        @endif
+        <div class="cp-results" id="cp_results_{{ $g }}">
+            @foreach ($list as $r)
                 @php
                     $ride = $r['ride'];
                     $pts = CarpoolShop::points($ride);
@@ -240,9 +255,13 @@
                         <div class="text-right"><div class="cp-price">{{ RealEstateShop::price($r['seatPrice'], $currencies[$code] ?? [], $code) }}</div><div class="small text-muted">{{ trans('lang.cp_per_seat') }}</div></div>
                     </div>
                 </a>
-            @empty
-                <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_none_found') : trans('lang.cp_none_yet') }}</div>
-            @endforelse
+            @endforeach
+        </div>
+        @endforeach
+        @if (!$results)
+            <h5 class="font-weight-bold mt-5 mb-3" id="cp_results_title">{{ $searched ? trans('lang.cp_rides_found', ['n' => 0]) : trans('lang.cp_rides_upcoming') }}</h5>
+            <div class="text-muted p-4 text-center bg-white" style="border-radius:16px" id="cp_none">{{ $searched ? trans('lang.cp_none_found') : trans('lang.cp_none_yet') }}</div>
+        @endif
         </div>
         @endif
     </div>
@@ -295,7 +314,8 @@
         t.addEventListener('click', function () {
             document.querySelectorAll('.cp-tab').forEach(function (x) { x.classList.toggle('active', x === t); });
             document.querySelectorAll('.cp-pane').forEach(function (p) { p.classList.toggle('active', p.id === t.getAttribute('data-pane')); });
-            if (t.getAttribute('data-href')) { window.location.href = t.getAttribute('data-href'); }   // the other mode's lists
+            if (t.getAttribute('data-href')) { window.location.href = t.getAttribute('data-href'); return; }   // the other mode's lists
+            document.querySelectorAll('.cp-list').forEach(function (l) { l.style.display = l.getAttribute('data-list') === t.getAttribute('data-list') ? '' : 'none'; });
         });
     });
     [['cpSearch', pairs.slice(0, 2), 'cp_place_error'], ['cpParcelSearch', pairs.slice(2), null]].forEach(function (f) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\VendorUsers;
+use App\Services\CarpoolPublish;
 use App\Services\CarpoolShop;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,12 +49,21 @@ class CarpoolShopController extends Controller
             } else {
                 $results = $section ? CarpoolShop::search($sectionId, $q, $user) : [];
             }
+            // Publish a ride on the website (user, 11 Dec, as the Poolmate web): the driver's cars, the vehicle types, the car
+            // catalogue for "Add vehicle", whether they may publish, and "My published rides" under the tab
+            if ($section && $user) {
+                $uid = $this->customerId();
+                $pub = ['vehicles' => CarpoolPublish::vehicles($uid), 'types' => CarpoolPublish::vehicleTypes($sectionId), 'catalogue' => CarpoolPublish::catalogue(),
+                    'can' => CarpoolPublish::canPublish($user, $section), 'myRides' => CarpoolPublish::myRides($uid), 'settings' => CarpoolShop::settings($section),
+                    'prefs' => is_array($user['carpoolPreferences'] ?? null) ? $user['carpoolPreferences'] : [], 'woman' => CarpoolShop::isWoman($user),
+                    'region' => CarpoolShop::userRegion($user, $section, self::visitorRegion()), 'regionChoices' => CarpoolShop::sectionRegions($section)];
+            }
         } catch (\Throwable $e) {
             Log::warning('Carpool home: ' . $e->getMessage());
             $error = trans('lang.cp_read_error');
         }
         $cur = self::currencies($results);
-        foreach ($requests ?? [] as $rq) {
+        foreach (array_merge(array_values($requests ?? []), array_values($pub['myRides'] ?? [])) as $rq) {
             $code = strtoupper((string)($rq['currency'] ?? ''));
             if ($code !== '' && !isset($cur[$code])) {
                 $cur[$code] = self::currencyData($code);
@@ -61,7 +71,50 @@ class CarpoolShopController extends Controller
         }
         return view('carpool.home', ['q' => $q, 'results' => $results, 'error' => $error, 'currencies' => $cur,
             'searched' => $q['from'] || $q['to'] || $q['date'] !== '', 'parcelOn' => $parcelOn ?? false,
-            'categories' => $categories ?? [], 'requests' => $requests ?? [], 'people' => $people ?? [], 'requestsMore' => $requestsMore ?? false]);
+            'categories' => $categories ?? [], 'requests' => $requests ?? [], 'people' => $people ?? [], 'requestsMore' => $requestsMore ?? false,
+            'pub' => $pub ?? null, 'pane' => $request->query('pane') === 'publish' ? 'publish' : '', 'pubOk' => session('cp_pub_ok'), 'pubErrors' => session('cp_pub_errors', [])]);
+    }
+
+    /** "Add vehicle" on the Publish a ride tab (JSON): the new car, or the errors. */
+    public function vehicleStore(Request $request)
+    {
+        $section = CarpoolShop::section((string)($_COOKIE['section_id'] ?? ''));
+        if (!$section) {
+            return response()->json(['errors' => [trans('lang.cp_ride_unavailable')]], 422);
+        }
+        try {
+            $res = CarpoolPublish::addVehicle($this->customerId(), $section, $request->all());
+        } catch (\Throwable $e) {
+            return response()->json(['errors' => [$this->message($e, 'cp_pub_failed')]], 422);
+        }
+        if (!isset($res[1]) || !is_array($res[1])) {
+            return response()->json(['errors' => $res], 422);
+        }
+        [$id, $car] = $res;
+        return response()->json(['id' => $id, 'label' => trim($car['makeName'] . ' ' . $car['modelName']) . ' · ' . $car['plateNumber'], 'seats' => $car['seats'], 'vehicleTypeId' => $car['vehicleTypeId']]);
+    }
+
+    /** Publish a ride (Poolmate's step 4): back to the Publish tab with "My published rides", or with the errors. */
+    public function publish(Request $request)
+    {
+        $section = CarpoolShop::section((string)($_COOKIE['section_id'] ?? ''));
+        $back = url('/') . '?pane=publish#cp_card';
+        if (!$section) {
+            return redirect()->to($back)->with('cp_pub_errors', [trans('lang.cp_ride_unavailable')]);
+        }
+        $in = $request->all();
+        $in['stops'] = json_decode((string)$request->input('stopsJson', '[]'), true) ?: [];
+        $in['legKm'] = json_decode((string)$request->input('legKmJson', '[]'), true) ?: [];
+        $in['legMin'] = json_decode((string)$request->input('legMinJson', '[]'), true) ?: [];
+        try {
+            $res = CarpoolPublish::publish($this->customerId(), $section, $in);
+        } catch (\Throwable $e) {
+            return redirect()->to($back)->withInput()->with('cp_pub_errors', [$this->message($e, 'cp_pub_failed')]);
+        }
+        if (is_array($res)) {
+            return redirect()->to($back)->withInput()->with('cp_pub_errors', $res);
+        }
+        return redirect()->to(url('/') . '?pane=publish#cp_my_rides')->with('cp_pub_ok', trans('lang.cp_pub_done'));
     }
 
     /** Shipping requests shown at a time on the home, and per "View more" (user, 10 Dec, as on Quishiba). */
@@ -309,8 +362,10 @@ class CarpoolShopController extends Controller
             $icons[$cid] = CarpoolShop::iconOf($parcel, $cid);
         }
         // the customer's region, shown (not chosen), and its dial code for the receiver's phone (user, 10 Dec)
-        $region = CarpoolShop::userRegion(CarpoolShop::get('users/' . $this->customerId()) ?: null, $section);
+        // (user, 11 Dec) with the header's region and, when nothing matches, a choice among the section's regions
+        $region = CarpoolShop::userRegion(CarpoolShop::get('users/' . $this->customerId()) ?: null, $section, self::visitorRegion(), (string)old('regionId', (string)request()->query('regionId', '')));
         return view('carpool.request_new', ['categories' => $categories, 'units' => $units, 'maxKg' => $maxKg, 'icons' => $icons, 'region' => $region,
+            'regionChoices' => $region ? [] : CarpoolShop::sectionRegions($section),
             'errors_list' => session('cp_errors', [])]);
     }
 

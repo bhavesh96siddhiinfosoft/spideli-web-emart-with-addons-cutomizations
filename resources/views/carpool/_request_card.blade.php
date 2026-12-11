@@ -12,9 +12,9 @@
         <div class="d-flex align-items-center mb-2" style="gap:10px">
             @if ($who['photo'] !== '')<img src="{{ $who['photo'] }}" alt="" class="qs-av">@else<span class="qs-av">{{ $who['initials'] }}</span>@endif
             <strong>{{ $who['firstName'] }}</strong>
-            <span class="qs-pill ml-auto"><i class="fa fa-search"></i> {{ trans('lang.cp_searching') }}</span>
         </div>
-        <div class="font-weight-bold mb-2" style="font-size:17px">{{ mb_strimwidth((string)($rq['contents'] ?? ''), 0, 70, '…') }}</div>
+        {{-- (user, 11 Dec) no "Search" badge; the title opens the request, as "Make an offer" --}}
+        <a href="{{ route('carpool.requests.show', $rid) }}" class="d-block font-weight-bold mb-2 cp-request-title" style="font-size:17px;color:inherit">{{ mb_strimwidth((string)($rq['contents'] ?? ''), 0, 70, '…') }}</a>
         <div class="qs-place"><i class="fa fa-map-marker" style="color:#22a06b"></i> {{ CarpoolShop::placeName($rq['from'] ?? '') }}</div>
         <div class="qs-line"></div>
         <div class="qs-place mb-2"><i class="fa fa-map-marker" style="color:#e5484d"></i> {{ CarpoolShop::placeName($rq['to'] ?? '') }}</div>

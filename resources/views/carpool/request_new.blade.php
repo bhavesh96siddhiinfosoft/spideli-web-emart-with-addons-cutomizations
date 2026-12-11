@@ -39,11 +39,25 @@
     <div class="container pb-5" style="max-width:1000px">
         <p class="text-muted text-center">{{ trans('lang.cp_post_request_help') }}</p>
         @if ($errors_list)<div class="alert alert-danger" id="cp_errors"><ul class="mb-0">@foreach ($errors_list as $m)<li>{{ $m }}</li>@endforeach</ul></div>@endif
-        @if (!$region)
+        @if (!$region && $regionChoices)
+            {{-- the account's region is not one of the section's (user, 11 Dec): the customer picks one of them --}}
+            <form method="GET" action="{{ route('carpool.requests.new') }}" class="cpr-card" id="cp_region_pick">
+                <h5><i class="fa fa-globe"></i> {{ trans('lang.cp_region') }}</h5>
+                <p class="text-muted small">{{ trans('lang.cp_req_region_pick') }}</p>
+                <div class="d-flex flex-wrap" style="gap:8px">
+                    <select name="regionId" class="form-control" style="max-width:320px" required aria-label="{{ trans('lang.cp_region') }}">
+                        <option value="">{{ trans('lang.cp_choose_region') }}</option>
+                        @foreach ($regionChoices as $rid => $rname)<option value="{{ $rid }}">{{ $rname }}</option>@endforeach
+                    </select>
+                    <button type="submit" class="btn btn-primary">{{ trans('lang.cp_continue') }}</button>
+                </div>
+            </form>
+        @elseif (!$region)
             <div class="alert alert-warning" id="cp_no_region">{{ trans('lang.cp_err_no_region') }}</div>
         @else
         <form method="POST" action="{{ route('carpool.requests.store') }}" id="cpRequestForm">
             @csrf
+            <input type="hidden" name="regionId" value="{{ $region['id'] }}">
             {{-- Route --}}
             <div class="cpr-card">
                 <div class="d-flex justify-content-between align-items-start flex-wrap" style="gap:8px">
