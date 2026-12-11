@@ -1,9 +1,10 @@
 @include('layouts.app')
 @include('layouts.header')
 @include('events._styles')
-{{-- Carpool profile (user, 11 Dec: as the Poolmate web profile, only what Spideli needs, only in the Carpool section): Verification
-     (the carpool documents the admin defined, front / back photos to Firebase Storage, then "Submit for verification": the admin
-     approves them), My vehicles (add, edit, delete), Preferences (bio, gender, travel preferences). CarpoolProfile. --}}
+{{-- Carpool profile (user, 11 Dec: as the Poolmate web profile, only what Spideli needs, only in the Carpool section; D29 Poolmate's
+     look): Verification (the carpool documents the admin defined, Poolmate's upload boxes for the front / back photos, then
+     "Submit for verification": the admin approves them), My vehicles (Poolmate's car cards with the photo and specs; add, edit,
+     delete; the car's photos), Preferences (gender, travel preferences, bio). CarpoolProfile; the uploads: carpool._uploads. --}}
 @php
     use App\Services\CarpoolShop;
     use App\Services\CarpoolProfile;
@@ -14,6 +15,8 @@
     $editId = (string)request()->query('edit', old('editId', ''));
     $edit = $editId !== '' && isset($vehicles[$editId]) ? $vehicles[$editId] : null;
     $v = function ($k, $d = '') use ($edit) { return old($k, $edit[$k] ?? $d); };
+    $showForm = $edit || old('plateNumber') !== null || !$vehicles;
+    $carPhotos = array_values(array_filter((array)old('photos', $edit['photos'] ?? []), function ($u) use ($uid) { return CarpoolProfile::ownPhoto($u, $uid) || (is_string($u) && preg_match('#^https://#', $u)); }));
 @endphp
 <style>
     .cpp-bar { background: #f6f7fb; border-bottom: 1px solid #eef0f3; }
@@ -22,13 +25,33 @@
     .cpp-tab:hover { color: var(--ev-accent); text-decoration: none; }
     .cpp-tab.active { color: var(--ev-accent); }
     .cpp-tab.active:after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ev-accent); }
+    .cpp-title { font-size: 20px; font-weight: 600; margin: 0 0 16px; color: #14142b; }
+    .cpp-divider { border-top: 1px solid #eef0f3; margin: 28px 0; }
     .cpp-card { background: #fff; border: 1px solid #e9ecf5; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
-    .cpp-side { border: 1px dashed #c3d4e9; border-radius: 10px; padding: 12px; text-align: center; background: #fafbfe; height: 100%; }
-    .cpp-side img { max-width: 100%; max-height: 140px; border-radius: 8px; object-fit: contain; }
     .cpp-plain { display: block; width: 100%; height: 48px; padding: 10px 12px; border: 1px solid #c3d4e9; border-radius: 6px; background: #fff; }
-    .cpp-btn { background: var(--ev-accent); color: #fff; border: 0; border-radius: 6px; padding: 11px 24px; font-weight: 600; }
-    .cpp-btn:hover { opacity: .9; color: #fff; }
-    .cpp-car { display: flex; align-items: center; gap: 14px; border: 1px solid #e9ecf5; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; background: #fff; }
+    .cpp-btn { background: var(--ev-accent); color: #fff; border: 0; border-radius: 6px; padding: 11px 24px; font-weight: 600; display: inline-block; }
+    .cpp-btn:hover { opacity: .9; color: #fff; text-decoration: none; }
+    /* Poolmate web's vehicle cards */
+    .cpp-vlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; margin-bottom: 20px; }
+    .cpp-vcard { background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(16,24,40,.08); border: 1px solid #eef0f3; transition: box-shadow .15s; }
+    .cpp-vcard:hover { box-shadow: 0 6px 16px rgba(16,24,40,.12); }
+    .cpp-vimg { height: 150px; overflow: hidden; background: #f3f4f6; display: flex; align-items: center; justify-content: center; }
+    .cpp-vimg img { width: 100%; height: 100%; object-fit: cover; transition: transform .25s; }
+    .cpp-vcard:hover .cpp-vimg img { transform: scale(1.05); }
+    .cpp-vimg i { font-size: 46px; color: #c7cbd4; }
+    .cpp-vdetails { padding: 14px 16px 6px; }
+    .cpp-vtitle { font-size: 17px; font-weight: 600; margin-bottom: 8px; color: #14142b; }
+    .cpp-vspecs { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: #6b7280; }
+    .cpp-vspecs span i { margin-right: 4px; color: #9ca3af; }
+    .cpp-vactions { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 12px 12px; }
+    .cpp-icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #e5e7eb; background: #fff; color: #4b5563; display: inline-flex; align-items: center; justify-content: center; }
+    .cpp-icon-btn:hover { color: var(--ev-accent); border-color: var(--ev-accent); text-decoration: none; }
+    .cpp-icon-btn.danger:hover { color: #dc2626; border-color: #dc2626; }
+    .cpp-novehicle { text-align: center; padding: 30px 10px; color: #6b7280; border: 1px dashed #d4d9e3; border-radius: 14px; margin-bottom: 20px; }
+    /* Poolmate web's document sections */
+    .cpp-doc { background: #fff; border: 1px solid #e9ecf5; border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
+    .cpp-doc-title { font-size: 17px; font-weight: 600; margin: 0; }
+    .cpp-doc-title i { color: var(--ev-accent); margin-right: 6px; }
 </style>
 <div class="cpp-bar mb-4">
     <div class="container py-3 d-flex align-items-center justify-content-between flex-wrap" style="gap:10px;max-width:1000px">
@@ -47,7 +70,8 @@
         </div>
 
         @if ($tab === 'docs')
-            {{-- Verification (Poolmate's "Identity verification") --}}
+            {{-- Verification (Poolmate's "Identity verification": a section per document, upload boxes with previews) --}}
+            <h2 class="cpp-title">{{ trans('lang.cp_docs_title') }}</h2>
             <p class="text-muted" id="cpp_docs_help">{{ $needsDocs ? trans('lang.cp_docs_help_needed') : trans('lang.cp_docs_help_optional') }}</p>
             @if (!$types)
                 <div class="alert alert-info" id="cpp_docs_none">{{ trans('lang.cp_docs_none_defined') }}</div>
@@ -56,9 +80,9 @@
                     @csrf
                     @foreach ($types as $did => $t)
                         @php $sent = $mine[$did] ?? null; $st = $sent['status'] ?? 'none'; $locked = $st === 'approved'; @endphp
-                        <div class="cpp-card cpp-doc" id="doc_{{ $did }}">
+                        <div class="cpp-doc" id="doc_{{ $did }}">
                             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap" style="gap:8px">
-                                <strong>{{ $t['title'] }}</strong>
+                                <h3 class="cpp-doc-title"><i class="fa fa-file-text-o"></i>{{ $t['title'] }}</h3>
                                 <span class="badge badge-{{ $docBadge[$st][0] }} px-3 py-2">{{ trans('lang.' . $docBadge[$st][1]) }}</span>
                             </div>
                             @if ($st === 'rejected')<p class="small text-danger mb-2">{{ trans('lang.cp_docs_rejected_help') }}</p>@endif
@@ -66,15 +90,16 @@
                                 @foreach (['front' => 'frontImage', 'back' => 'backImage'] as $side => $field)
                                     @if ($t[$side . 'Side'])
                                         @php $cur = $st !== 'rejected' && CarpoolProfile::ownFile($sent[$field] ?? '', $uid) ? $sent[$field] : ''; @endphp
-                                        <div class="col-md-6 mb-2">
-                                            <div class="cpp-side cpp-upload" data-doc="{{ $did }}" data-side="{{ $side }}">
-                                                <div class="small font-weight-bold mb-2">{{ trans('lang.cp_docs_' . $side) }}</div>
-                                                <div class="cpp-preview mb-2">@if ($cur !== '')<a href="{{ $cur }}" target="_blank" rel="noopener"><img src="{{ $cur }}" alt=""></a>@endif</div>
-                                                <input type="hidden" name="{{ $side }}[{{ $did }}]" class="cpp-url" value="">
+                                        <div class="col-md-6 mb-3">
+                                            <label class="small font-weight-bold mb-2 d-block">{{ trans('lang.cp_docs_' . $side) }} <span class="text-danger">*</span></label>
+                                            {{-- the kept file is shown, not re-sent (only a new upload adds the hidden input) --}}
+                                            <div class="cpu-box {{ $locked ? 'cpu-locked' : '' }}" data-folder="carpool_documents" data-name="{{ $side }}[{{ $did }}]" data-max="1" data-prefix="{{ $did }}_{{ $side }}">
                                                 @if (!$locked)
-                                                    <input type="file" class="form-control-file cpp-file" accept="image/jpeg,image/png,image/webp" aria-label="{{ $t['title'] }} - {{ trans('lang.cp_docs_' . $side) }}">
-                                                    <div class="small mt-1 cpp-up-state text-muted">{{ $cur !== '' ? trans('lang.cp_docs_replace') : '' }}</div>
+                                                    <div class="cpu-drop"><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="{{ $t['title'] }} - {{ trans('lang.cp_docs_' . $side) }}">
+                                                        <i class="fa fa-cloud-upload"></i><span>{{ trans('lang.cp_upload_click') }}</span><span class="cpu-hint">{{ trans('lang.cp_upload_hint') }}</span></div>
                                                 @endif
+                                                <div class="cpu-previews">@if ($cur !== '')<div class="cpu-preview cpu-kept"><a href="{{ $cur }}" target="_blank" rel="noopener"><img src="{{ $cur }}" alt=""></a></div>@endif</div>
+                                                <div class="cpu-state"></div>
                                             </div>
                                         </div>
                                     @endif
@@ -88,47 +113,72 @@
             @endif
 
         @elseif ($tab === 'vehicles')
-            {{-- My vehicles (Poolmate's vehicles tab): add, edit, delete --}}
-            <div id="cpp_cars">
-                @forelse ($vehicles as $vid => $car)
-                    <div class="cpp-car" id="car_{{ $vid }}">
-                        <i class="fa fa-car" style="font-size:26px;color:var(--ev-accent)"></i>
-                        <div class="flex-grow-1"><strong>{{ trim(($car['makeName'] ?? '') . ' ' . ($car['modelName'] ?? '')) }}</strong>
-                            <div class="small text-muted">{{ implode(' · ', array_filter([(string)($car['plateNumber'] ?? ''), (string)($car['color'] ?? ''), (string)($car['year'] ?? ''),
-                                !empty($car['seats']) ? trans('lang.cp_veh_seats_n', ['n' => (int)$car['seats']]) : '', (string)($vtypes[$car['vehicleTypeId'] ?? '']['name'] ?? '')], 'strlen')) }}</div></div>
-                        <a href="{{ route('carpool.profile', ['tab' => 'vehicles', 'edit' => $vid]) }}#cppCarForm" class="btn btn-sm btn-outline-primary">{{ trans('lang.cp_edit') }}</a>
-                        <form method="POST" action="{{ route('carpool.profile.vehicle.delete', $vid) }}" onsubmit="return confirm({{ json_encode(trans('lang.cp_veh_delete_confirm')) }})">@csrf
-                            <button type="submit" class="btn btn-sm btn-outline-danger">{{ trans('lang.cp_delete') }}</button></form>
-                    </div>
-                @empty
-                    <p class="text-muted" id="cpp_no_cars">{{ trans('lang.cp_no_vehicle_yet') }}</p>
-                @endforelse
-            </div>
-            <form method="POST" action="{{ $edit ? route('carpool.profile.vehicle', $editId) : route('carpool.profile.vehicle') }}" class="cpp-card mt-3" id="cppCarForm">
+            {{-- My vehicles (Poolmate's cards: the photo, brand and model, the specs; edit, delete) --}}
+            <h2 class="cpp-title">{{ trans('lang.cp_prof_tab_vehicles') }}</h2>
+            @if ($vehicles)
+                <div class="cpp-vlist" id="cpp_cars">
+                    @foreach ($vehicles as $vid => $car)
+                        @php $ph = array_values(array_filter((array)($car['photos'] ?? []), function ($u) { return is_string($u) && preg_match('#^https://#', $u); })); @endphp
+                        <div class="cpp-vcard" id="car_{{ $vid }}">
+                            <div class="cpp-vimg">@if ($ph)<img src="{{ $ph[0] }}" alt="">@else<i class="fa fa-car"></i>@endif</div>
+                            <div class="cpp-vdetails">
+                                <div class="cpp-vtitle">{{ trim(($car['makeName'] ?? '') . ' ' . ($car['modelName'] ?? '')) }}</div>
+                                <div class="cpp-vspecs">
+                                    @if (isset($vtypes[$car['vehicleTypeId'] ?? '']))<span><i class="fa fa-car"></i>{{ $vtypes[$car['vehicleTypeId']]['name'] ?? '' }}</span>@endif
+                                    @if (!empty($car['plateNumber']))<span><i class="fa fa-info-circle"></i>{{ $car['plateNumber'] }}</span>@endif
+                                    @if (!empty($car['year']))<span><i class="fa fa-calendar"></i>{{ $car['year'] }}</span>@endif
+                                    @if (!empty($car['color']))<span><i class="fa fa-tint"></i>{{ $car['color'] }}</span>@endif
+                                    @if (!empty($car['seats']))<span><i class="fa fa-users"></i>{{ trans('lang.cp_veh_seats_n', ['n' => (int)$car['seats']]) }}</span>@endif
+                                </div>
+                            </div>
+                            <div class="cpp-vactions">
+                                <a href="{{ route('carpool.profile', ['tab' => 'vehicles', 'edit' => $vid]) }}#cppCarForm" class="cpp-icon-btn" title="{{ trans('lang.cp_edit') }}" aria-label="{{ trans('lang.cp_edit') }}"><i class="fa fa-pencil"></i></a>
+                                <form method="POST" action="{{ route('carpool.profile.vehicle.delete', $vid) }}" onsubmit="return confirm({{ json_encode(trans('lang.cp_veh_delete_confirm')) }})">@csrf
+                                    <button type="submit" class="cpp-icon-btn danger" title="{{ trans('lang.cp_delete') }}" aria-label="{{ trans('lang.cp_delete') }}"><i class="fa fa-trash"></i></button></form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="cpp-novehicle" id="cpp_no_cars"><i class="fa fa-car" style="font-size:34px;color:#c7cbd4"></i><div class="mt-2">{{ trans('lang.cp_no_vehicle_yet') }}</div></div>
+            @endif
+            @if (!$showForm)<button type="button" class="cpp-btn" id="cpp_add_car_btn" onclick="document.getElementById('cppCarForm').style.display='';this.style.display='none'">{{ trans('lang.cp_add_new_vehicle') }}</button>@endif
+            <div class="cpp-divider"></div>
+            <form method="POST" action="{{ $edit ? route('carpool.profile.vehicle', $editId) : route('carpool.profile.vehicle') }}" id="cppCarForm" style="{{ $showForm ? '' : 'display:none' }}">
                 @csrf
                 @if ($edit)<input type="hidden" name="editId" value="{{ $editId }}">@endif
-                <h5 class="mb-3">{{ $edit ? trans('lang.cp_veh_edit') : trans('lang.cp_add_vehicle') }}</h5>
-                <div class="form-row">
-                    @if ($vtypes)
-                        <div class="col-md-4 mb-3"><label for="cpp_vtype">{{ trans('lang.cp_veh_type') }}</label><select class="cpp-plain" id="cpp_vtype" name="vehicleTypeId"><option value="">{{ trans('lang.cp_choose') }}</option>@foreach ($vtypes as $tid => $vt)<option value="{{ $tid }}" {{ $v('vehicleTypeId') === $tid ? 'selected' : '' }}>{{ $vt['name'] ?? '' }}</option>@endforeach</select></div>
-                    @endif
-                    <div class="col-md-4 mb-3"><label for="cpp_make">{{ trans('lang.cp_veh_make') }}</label><select class="cpp-plain" id="cpp_make" name="makeId" data-model="{{ $v('modelId') }}"><option value="">{{ trans('lang.cp_choose') }}</option>@foreach ($makes as $mid => $mn)<option value="{{ $mid }}" {{ $v('makeId') === $mid ? 'selected' : '' }}>{{ $mn }}</option>@endforeach</select></div>
-                    <div class="col-md-4 mb-3"><label for="cpp_model">{{ trans('lang.cp_veh_model') }}</label><select class="cpp-plain" id="cpp_model" name="modelId"><option value="">{{ trans('lang.cp_choose') }}</option></select></div>
-                    <div class="col-md-4 mb-3"><label for="cpp_plate">{{ trans('lang.cp_veh_plate') }}</label><input type="text" class="cpp-plain" id="cpp_plate" name="plateNumber" maxlength="20" value="{{ $v('plateNumber') }}"></div>
-                    <div class="col-md-4 mb-3"><label for="cpp_color">{{ trans('lang.cp_veh_color') }}</label><input type="text" class="cpp-plain" id="cpp_color" name="color" maxlength="30" value="{{ $v('color') }}"></div>
-                    <div class="col-md-2 col-6 mb-3"><label for="cpp_year">{{ trans('lang.cp_veh_year') }}</label><input type="number" class="cpp-plain" id="cpp_year" name="year" min="1980" max="{{ (int)gmdate('Y') + 1 }}" value="{{ $v('year') }}"></div>
-                    <div class="col-md-2 col-6 mb-3"><label for="cpp_seats">{{ trans('lang.cp_veh_seats') }}</label><select class="cpp-plain" id="cpp_seats" name="seats">@for ($s = 2; $s <= 9; $s++)<option value="{{ $s }}" {{ (int)$v('seats', 5) === $s ? 'selected' : '' }}>{{ $s }}</option>@endfor</select></div>
-                    @if (!$region && $regionChoices)
-                        <div class="col-md-4 mb-3"><label for="cpp_region">{{ trans('lang.cp_region') }}</label><select class="cpp-plain" id="cpp_region" name="regionId"><option value="">{{ trans('lang.cp_choose_region') }}</option>@foreach ($regionChoices as $rid => $rn)<option value="{{ $rid }}" {{ $v('regionId') === $rid ? 'selected' : '' }}>{{ $rn }}</option>@endforeach</select></div>
-                    @endif
+                <h2 class="cpp-title">{{ $edit ? trans('lang.cp_veh_edit') : trans('lang.cp_add_vehicle') }}</h2>
+                <div class="cpp-card">
+                    <div class="form-row">
+                        <div class="col-md-6 mb-3"><label for="cpp_plate">{{ trans('lang.cp_veh_plate') }} <span class="text-danger">*</span></label><input type="text" class="cpp-plain" id="cpp_plate" name="plateNumber" maxlength="20" value="{{ $v('plateNumber') }}"></div>
+                        <div class="col-md-6 mb-3"><label for="cpp_color">{{ trans('lang.cp_veh_color') }} <span class="text-danger">*</span></label><input type="text" class="cpp-plain" id="cpp_color" name="color" maxlength="30" value="{{ $v('color') }}"></div>
+                        @if ($vtypes)
+                            <div class="col-md-4 mb-3"><label for="cpp_vtype">{{ trans('lang.cp_veh_type') }} <span class="text-danger">*</span></label><select class="cpp-plain" id="cpp_vtype" name="vehicleTypeId"><option value="">{{ trans('lang.cp_choose') }}</option>@foreach ($vtypes as $tid => $vt)<option value="{{ $tid }}" {{ $v('vehicleTypeId') === $tid ? 'selected' : '' }}>{{ $vt['name'] ?? '' }}</option>@endforeach</select></div>
+                        @endif
+                        <div class="col-md-4 mb-3"><label for="cpp_make">{{ trans('lang.cp_veh_make') }} <span class="text-danger">*</span></label><select class="cpp-plain" id="cpp_make" name="makeId" data-model="{{ $v('modelId') }}"><option value="">{{ trans('lang.cp_choose') }}</option>@foreach ($makes as $mid => $mn)<option value="{{ $mid }}" {{ $v('makeId') === $mid ? 'selected' : '' }}>{{ $mn }}</option>@endforeach</select></div>
+                        <div class="col-md-4 mb-3"><label for="cpp_model">{{ trans('lang.cp_veh_model') }} <span class="text-danger">*</span></label><select class="cpp-plain" id="cpp_model" name="modelId"><option value="">{{ trans('lang.cp_choose') }}</option></select></div>
+                        <div class="col-md-3 col-6 mb-3"><label for="cpp_year">{{ trans('lang.cp_veh_year') }} <span class="text-danger">*</span></label><input type="number" class="cpp-plain" id="cpp_year" name="year" min="1980" max="{{ (int)gmdate('Y') + 1 }}" value="{{ $v('year') }}"></div>
+                        <div class="col-md-3 col-6 mb-3"><label for="cpp_seats">{{ trans('lang.cp_veh_seats') }} <span class="text-danger">*</span></label><select class="cpp-plain" id="cpp_seats" name="seats">@for ($s = 2; $s <= 9; $s++)<option value="{{ $s }}" {{ (int)$v('seats', 5) === $s ? 'selected' : '' }}>{{ $s }}</option>@endfor</select></div>
+                        @if (!$region && $regionChoices)
+                            <div class="col-md-6 mb-3"><label for="cpp_region">{{ trans('lang.cp_region') }} <span class="text-danger">*</span></label><select class="cpp-plain" id="cpp_region" name="regionId"><option value="">{{ trans('lang.cp_choose_region') }}</option>@foreach ($regionChoices as $rid => $rn)<option value="{{ $rid }}" {{ $v('regionId') === $rid ? 'selected' : '' }}>{{ $rn }}</option>@endforeach</select></div>
+                        @endif
+                    </div>
+                    <p class="small text-muted">{{ trans('lang.cp_veh_seats_help') }}</p>
+                    <label class="d-block font-weight-bold mb-2">{{ trans('lang.cp_veh_photos', ['n' => App\Services\CarpoolPublish::MAX_CAR_PHOTOS]) }} <span class="text-danger">*</span></label>
+                    <div class="cpu-box mb-3" data-folder="carpool_vehicles" data-name="photos[]" data-max="{{ App\Services\CarpoolPublish::MAX_CAR_PHOTOS }}" data-prefix="car" id="cpp_car_photos">
+                        <div class="cpu-drop"><input type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="{{ trans('lang.cp_veh_photos', ['n' => App\Services\CarpoolPublish::MAX_CAR_PHOTOS]) }}">
+                            <i class="fa fa-cloud-upload"></i><span>{{ trans('lang.cp_upload_click') }}</span><span class="cpu-hint">{{ trans('lang.cp_upload_hint') }}</span></div>
+                        <div class="cpu-previews">@foreach ($carPhotos as $ph)<div class="cpu-preview"><img src="{{ $ph }}" alt=""><input type="hidden" name="photos[]" value="{{ $ph }}"><button type="button" class="cpu-rm" aria-label="{{ trans('lang.cp_remove') }}">&times;</button></div>@endforeach</div>
+                        <div class="cpu-state"></div>
+                    </div>
+                    <button type="submit" class="cpp-btn" id="cpp_car_save">{{ trans('lang.cp_veh_save') }}</button>
+                    @if ($edit)<a href="{{ route('carpool.profile', ['tab' => 'vehicles']) }}" class="btn btn-link">{{ trans('lang.cp_cancel') }}</a>@endif
                 </div>
-                <p class="small text-muted">{{ trans('lang.cp_veh_seats_help') }}</p>
-                <button type="submit" class="cpp-btn" id="cpp_car_save">{{ trans('lang.cp_veh_save') }}</button>
-                @if ($edit)<a href="{{ route('carpool.profile', ['tab' => 'vehicles']) }}" class="btn btn-link">{{ trans('lang.cp_cancel') }}</a>@endif
             </form>
 
         @else
             {{-- Preferences (Poolmate's travel preferences, its bio; the gender for "women only") --}}
+            <h2 class="cpp-title">{{ trans('lang.cp_prof_tab_prefs') }}</h2>
             <form method="POST" action="{{ route('carpool.profile.save') }}" class="cpp-card" id="cppPrefsForm">
                 @csrf
                 <div class="form-row">
@@ -150,9 +200,10 @@
 </div>
 @include('layouts.footer')
 @include('layouts.nav')
+@include('carpool._uploads', ['uid' => $uid])
 <script>
 (function () {
-    /* the car's model list follows the make (Car Make / Car Model catalogue) */
+    /* the car's model list follows the brand (Carpool > Vehicle Brand / Vehicle Model) */
     var MODELS = {!! json_encode($models) !!}, make = document.getElementById('cpp_make'), model = document.getElementById('cpp_model');
     function fill() {
         if (!make || !model) { return; }
@@ -161,32 +212,5 @@
         make.setAttribute('data-model', '');
     }
     if (make) { make.addEventListener('change', fill); fill(); }
-
-    /* the documents' photos: uploaded to Storage carpool_documents/{uid}/ (as the Poolmate web), the link kept for "Submit" */
-    var UID = {!! json_encode($uid) !!}, T = {!! json_encode(['uploading' => trans('lang.cp_docs_uploading'), 'failed' => trans('lang.cp_docs_upload_failed'), 'type' => trans('lang.cp_docs_type'),
-        'size' => trans('lang.cp_docs_size'), 'ready' => trans('lang.cp_docs_ready'), 'wait' => trans('lang.cp_docs_wait')]) !!};
-    var TYPES = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}, busy = 0, form = document.getElementById('cppDocsForm');
-    document.querySelectorAll('.cpp-upload').forEach(function (box) {
-        var input = box.querySelector('.cpp-file'), state = box.querySelector('.cpp-up-state'), url = box.querySelector('.cpp-url'), prev = box.querySelector('.cpp-preview');
-        if (!input) { return; }
-        input.addEventListener('change', async function () {
-            var f = input.files && input.files[0]; input.value = '';
-            if (!f) { return; }
-            if (!TYPES[f.type]) { state.className = 'small mt-1 cpp-up-state text-danger'; state.textContent = T.type; return; }
-            if (f.size > 8 * 1024 * 1024) { state.className = 'small mt-1 cpp-up-state text-danger'; state.textContent = T.size; return; }
-            busy++; state.className = 'small mt-1 cpp-up-state text-muted'; state.textContent = T.uploading;
-            try {
-                var path = 'carpool_documents/' + UID + '/' + box.getAttribute('data-doc') + '_' + box.getAttribute('data-side') + '_' + Date.now() + '.' + TYPES[f.type];
-                var snap = await firebase.storage().ref(path).put(f, { contentType: f.type });
-                var link = await snap.ref.getDownloadURL();
-                url.value = link; prev.innerHTML = ''; var img = document.createElement('img'); img.src = link; img.alt = ''; prev.appendChild(img);
-                state.className = 'small mt-1 cpp-up-state text-success'; state.textContent = T.ready;
-            } catch (err) {
-                state.className = 'small mt-1 cpp-up-state text-danger'; state.textContent = T.failed;
-            }
-            busy--;
-        });
-    });
-    if (form) { form.addEventListener('submit', function (e) { if (busy > 0) { e.preventDefault(); alert(T.wait); } }); }
 })();
 </script>

@@ -106,6 +106,13 @@
                     @endif
                 </div>
                 <div class="small text-muted mb-2">{{ trans('lang.cp_veh_seats_help') }}</div>
+                {{-- the car's photos (user, 11 Dec: as Poolmate, at least one), to Storage carpool_vehicles/{uid}/ --}}
+                <label class="mb-2">{{ trans('lang.cp_veh_photos', ['n' => CarpoolPublish::MAX_CAR_PHOTOS]) }}<span class="text-danger">*</span></label>
+                <div class="cpu-box mb-3" data-folder="carpool_vehicles" data-name="photos[]" data-max="{{ CarpoolPublish::MAX_CAR_PHOTOS }}" data-prefix="car" id="cp_veh_photos">
+                    <div class="cpu-drop"><input type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="{{ trans('lang.cp_veh_photos', ['n' => CarpoolPublish::MAX_CAR_PHOTOS]) }}">
+                        <i class="fa fa-cloud-upload"></i><span>{{ trans('lang.cp_upload_click') }}</span><span class="cpu-hint">{{ trans('lang.cp_upload_hint') }}</span></div>
+                    <div class="cpu-previews"></div><div class="cpu-state"></div>
+                </div>
                 <button type="button" class="cp-search-btn" style="margin-top:0" id="cp_veh_save">{{ trans('lang.cp_veh_save') }}</button>
                 <button type="button" class="btn btn-link" id="cp_veh_cancel">{{ trans('lang.cp_cancel') }}</button>
             </div>
@@ -204,6 +211,8 @@
             body.append('_token', form.querySelector('input[name=_token]').value);
             [['vehicleTypeId', 'cp_veh_type'], ['makeId', 'cp_veh_make'], ['modelId', 'cp_veh_model'], ['plateNumber', 'cp_veh_plate'], ['color', 'cp_veh_color'], ['year', 'cp_veh_year'], ['seats', 'cp_veh_seats'], ['regionId', 'cp_veh_region']]
                 .forEach(function (f) { if ($(f[1])) { body.append(f[0], $(f[1]).value); } });
+            if (window.cpUploadsBusy && window.cpUploadsBusy()) { return; }
+            document.querySelectorAll('#cp_veh_photos input[name="photos[]"]').forEach(function (i) { body.append('photos[]', i.value); });
             btn.disabled = true;
             fetch('{{ route('carpool.vehicles.store') }}', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
                 .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
@@ -212,7 +221,7 @@
                     if (!x.ok) { $('cp_veh_errors').innerHTML = (x.d.errors || []).map(esc).join('<br>'); $('cp_veh_errors').style.display = ''; return; }
                     var o = document.createElement('option'); o.value = x.d.id; o.textContent = x.d.label; o.setAttribute('data-seats', x.d.seats); o.setAttribute('data-perkm', PERKM[x.d.vehicleTypeId] || '');
                     $('cp_bvehicle').appendChild(o); $('cp_bvehicle').value = x.d.id; seatsMax();
-                    $('cp_add_vehicle').style.display = 'none'; $('cp_veh_errors').style.display = 'none'; if ($('cp_no_vehicle')) { $('cp_no_vehicle').style.display = 'none'; }
+                    $('cp_add_vehicle').style.display = 'none'; $('cp_veh_errors').style.display = 'none'; document.querySelector('#cp_veh_photos .cpu-previews').innerHTML = ''; if ($('cp_no_vehicle')) { $('cp_no_vehicle').style.display = 'none'; }
                 })
                 .catch(function () { btn.disabled = false; });
         });
@@ -287,4 +296,5 @@
         });
     })();
     </script>
+    @include('carpool._uploads', ['uid' => $pub['uid']])
 @endif

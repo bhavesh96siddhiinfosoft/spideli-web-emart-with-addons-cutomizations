@@ -2152,4 +2152,12 @@ return [
     'cp_prof_save' => 'Save',
     'cp_prof_saved' => 'Your carpool profile is saved.',
     'cp_pub_go_profile' => 'Send my documents',
+    // Carpool profile in Poolmate web's look, car photos (user, 11 Dec)
+    'cp_add_new_vehicle' => 'Add new vehicle',
+    'cp_docs_title' => 'Identity verification',
+    'cp_upload_click' => 'Click to upload',
+    'cp_upload_hint' => 'JPG, PNG or WEBP, 8 MB at most',
+    'cp_veh_photos' => 'Car photos (:n at most)',
+    'cp_veh_err_photo' => 'Please add at least one photo of the car.',
+    'cp_veh_err_photos_max' => 'At most :n photos.',
 ];

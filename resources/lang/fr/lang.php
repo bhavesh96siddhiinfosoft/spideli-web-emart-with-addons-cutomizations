@@ -2135,4 +2135,12 @@ return [
     'cp_prof_save' => 'Enregistrer',
     'cp_prof_saved' => 'Votre profil covoiturage est enregistré.',
     'cp_pub_go_profile' => 'Envoyer mes documents',
+    // Carpool profile in Poolmate web's look, car photos (user, 11 Dec)
+    'cp_add_new_vehicle' => 'Ajouter un véhicule',
+    'cp_docs_title' => 'Vérification d\'identité',
+    'cp_upload_click' => 'Cliquez pour envoyer',
+    'cp_upload_hint' => 'JPG, PNG ou WEBP, 8 Mo au plus',
+    'cp_veh_photos' => 'Photos du véhicule (:n au plus)',
+    'cp_veh_err_photo' => 'Veuillez ajouter au moins une photo du véhicule.',
+    'cp_veh_err_photos_max' => ':n photos au plus.',
 ];

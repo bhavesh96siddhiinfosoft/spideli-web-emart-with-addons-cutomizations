@@ -1967,4 +1967,12 @@ return [
     'cp_prof_save' => 'حفظ',
     'cp_prof_saved' => 'تم حفظ ملف مشاركة الرحلات.',
     'cp_pub_go_profile' => 'إرسال وثائقي',
+    // Carpool profile in Poolmate web's look, car photos (user, 11 Dec)
+    'cp_add_new_vehicle' => 'إضافة سيارة جديدة',
+    'cp_docs_title' => 'التحقق من الهوية',
+    'cp_upload_click' => 'انقر للرفع',
+    'cp_upload_hint' => 'JPG أو PNG أو WEBP، 8 ميغابايت كحد أقصى',
+    'cp_veh_photos' => 'صور السيارة (:n كحد أقصى)',
+    'cp_veh_err_photo' => 'يرجى إضافة صورة واحدة على الأقل للسيارة.',
+    'cp_veh_err_photos_max' => ':n صور كحد أقصى.',
 ];

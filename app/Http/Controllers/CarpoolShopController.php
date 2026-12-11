@@ -57,7 +57,7 @@ class CarpoolShopController extends Controller
                 $pub = ['vehicles' => CarpoolPublish::vehicles($uid), 'types' => CarpoolPublish::vehicleTypes($sectionId), 'catalogue' => CarpoolPublish::catalogue(),
                     'can' => CarpoolPublish::canPublish($user, $section), 'myRides' => CarpoolPublish::myRides($uid), 'settings' => CarpoolShop::settings($section),
                     'prefs' => is_array($user['carpoolPreferences'] ?? null) ? $user['carpoolPreferences'] : [], 'woman' => CarpoolShop::isWoman($user),
-                    'region' => CarpoolShop::userRegion($user, $section, self::visitorRegion()), 'regionChoices' => CarpoolShop::sectionRegions($section)];
+                    'region' => CarpoolShop::userRegion($user, $section, self::visitorRegion()), 'regionChoices' => CarpoolShop::sectionRegions($section), 'uid' => $uid];
             }
         } catch (\Throwable $e) {
             Log::warning('Carpool home: ' . $e->getMessage());

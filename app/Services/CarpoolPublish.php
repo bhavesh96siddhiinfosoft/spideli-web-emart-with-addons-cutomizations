@@ -12,7 +12,7 @@ namespace App\Services;
  * The ride is written as the app writes it (APP-SPEC-CARPOOL-PEOPLE §2.5), with the same rules: carpoolDocumentVerify when the
  * section's publishNeedsVerification, hoursBetweenRides between the driver's departures, totalSeats <= the car's seats - 1,
  * each leg's price within suggested +- priceVariationPercent (the suggested price per seat = the leg's km x the price per km of
- * the car's vehicle type, `vehicle_type.delivery_charges_per_km` of the Carpool section; no type / no price = any price > 0).
+ * the car's vehicle type, `carpool_vehicle_types.pricePerKm` (admin Carpool > Vehicle Type, D30); no type / no price = any price > 0).
  * The legs' km and minutes come from Google directions in the browser; the server checks them against the straight distance.
  * Parcel room stays in the app / the Send a parcel flow (user, 11 Dec). Rides are not paid here.
  */
@@ -36,29 +36,33 @@ class CarpoolPublish extends CarpoolShop
     }
 
     /** The vehicle types of the Carpool section (Vehicle Type screen), active ones, by name. [id => type] */
-    public static function vehicleTypes($sectionId)
+    /**
+     * Carpool's own vehicle types (admin Carpool > Vehicle Type, user 11 Dec D30, as Poolmate; no longer the section's
+     * vehicle_type), active ones, by order then name. [id => type {name, pricePerKm, …}] ($sectionId kept for the callers.)
+     */
+    public static function vehicleTypes($sectionId = null)
     {
-        if (!preg_match(self::DOC, (string)$sectionId)) {
-            return [];
-        }
-        $rows = array_filter(EventShop::query('vehicle_type', ['sectionId' => (string)$sectionId], 200), function ($t) { return ($t['isActive'] ?? true) !== false; });
-        uasort($rows, function ($a, $b) { return strcasecmp((string)($a['name'] ?? ''), (string)($b['name'] ?? '')); });
+        $rows = array_filter(EventShop::query('carpool_vehicle_types', [], 500), function ($t) { return ($t['active'] ?? true) !== false && trim((string)($t['name'] ?? '')) !== ''; });
+        uasort($rows, function ($a, $b) { return [(int)($a['order'] ?? 0), mb_strtolower((string)($a['name'] ?? ''))] <=> [(int)($b['order'] ?? 0), mb_strtolower((string)($b['name'] ?? ''))]; });
         return $rows;
     }
 
-    /** The car catalogue (Car Make / Car Model screens): [makes [id => name], models [id => [name, makeId]]], active ones. */
+    /**
+     * Carpool's own catalogue (admin Carpool > Vehicle Brand / Vehicle Model, D30; no longer Car Make / Car Model): [brands
+     * [id => name], models [id => [name, makeId]]], active ones (a model of an inactive brand left out).
+     */
     public static function catalogue()
     {
         $makes = $models = [];
-        foreach (EventShop::query('car_make', [], 1000) as $id => $m) {
-            if (($m['isActive'] ?? true) !== false && trim((string)($m['name'] ?? '')) !== '') {
+        foreach (EventShop::query('carpool_vehicle_brands', [], 2000) as $id => $m) {
+            if (($m['active'] ?? true) !== false && trim((string)($m['name'] ?? '')) !== '') {
                 $makes[$id] = trim((string)$m['name']);
             }
         }
         asort($makes, SORT_NATURAL | SORT_FLAG_CASE);
-        foreach (EventShop::query('car_model', [], 5000) as $id => $m) {
-            $mk = (string)($m['car_make_id'] ?? '');
-            if (($m['isActive'] ?? true) !== false && isset($makes[$mk]) && trim((string)($m['name'] ?? '')) !== '') {
+        foreach (EventShop::query('carpool_vehicle_models', [], 5000) as $id => $m) {
+            $mk = (string)($m['brandId'] ?? '');
+            if (($m['active'] ?? true) !== false && isset($makes[$mk]) && trim((string)($m['name'] ?? '')) !== '') {
                 $models[$id] = ['name' => trim((string)$m['name']), 'makeId' => $mk];
             }
         }
@@ -66,12 +70,20 @@ class CarpoolPublish extends CarpoolShop
         return [$makes, $models];
     }
 
-    /** The price per km of a vehicle type of the section (suggested price per seat per km), or null. */
+    /** The price per km of a carpool vehicle type (the suggested price per seat per km), or null. */
     public static function pricePerKm(array $types, $typeId)
     {
-        $v = $types[(string)$typeId]['delivery_charges_per_km'] ?? null;
+        $v = $types[(string)$typeId]['pricePerKm'] ?? null;
         return is_numeric($v) && $v > 0 ? (float)$v : null;
     }
+
+    /** A car photo the customer uploaded to their own folder in Storage (carpool_vehicles/{uid}/). */
+    public static function ownPhoto($url, $uid)
+    {
+        return is_string($url) && preg_match('#^https://firebasestorage\.googleapis\.com/v0/b/[^/?\#]+/o/carpool_vehicles%2F' . preg_quote(rawurlencode((string)$uid), '#') . '%2F[^\s"<>]+$#', $url);
+    }
+
+    const MAX_CAR_PHOTOS = 3;
 
     /** The driver's rides still to come or under way (published / ongoing), the soonest first. [id => ride] */
     public static function myRides($uid, \DateTimeInterface $now = null)
@@ -146,6 +158,16 @@ class CarpoolPublish extends CarpoolShop
         if ($seats < 2 || $seats > 9) {
             $e[] = trans('lang.cp_veh_err_seats');
         }
+        // the car's photos (Poolmate asks for at least one): uploaded in the browser to Storage carpool_vehicles/{uid}/
+        $photos = array_values(array_unique(array_filter(array_map('strval', (array)($in['photos'] ?? [])), function ($u) use ($uid) { return self::ownPhoto($u, $uid); })));
+        if (!$photos && $old && !array_key_exists('photos', $in)) {
+            $photos = array_values(array_filter((array)($old['photos'] ?? []), 'is_string'));
+        }
+        if (!$photos) {
+            $e[] = trans('lang.cp_veh_err_photo');
+        } elseif (count($photos) > self::MAX_CAR_PHOTOS) {
+            $e[] = trans('lang.cp_veh_err_photos_max', ['n' => self::MAX_CAR_PHOTOS]);
+        }
         $region = self::userRegion(self::get('users/' . $uid) ?: null, $section, (string)($_COOKIE['active_region_id'] ?? ''), (string)($in['regionId'] ?? ($old['regionId'] ?? '')));
         if (!$region) {
             $e[] = trans('lang.cp_pub_err_region');
@@ -155,10 +177,10 @@ class CarpoolPublish extends CarpoolShop
         }
         $id = $old ? (string)$editId : 'cpv_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
         $car = ['id' => $id, 'userId' => (string)$uid, 'regionId' => $region['id'], 'vehicleTypeId' => $typeId, 'makeId' => $makeId, 'makeName' => $makes[$makeId],
-            'modelId' => $modelId, 'modelName' => $models[$modelId]['name'], 'plateNumber' => $plate, 'color' => $color, 'year' => $year, 'seats' => $seats, 'photos' => [],
+            'modelId' => $modelId, 'modelName' => $models[$modelId]['name'], 'plateNumber' => $plate, 'color' => $color, 'year' => $year, 'seats' => $seats, 'photos' => $photos,
             'source' => 'website'];
         if ($old) {
-            unset($car['id'], $car['userId'], $car['source'], $car['photos']);
+            unset($car['id'], $car['userId'], $car['source']);
             $r = self::http()->post(self::base() . ':commit', ['writes' => [['update' => ['name' => self::name('carpool_vehicles/' . $id), 'fields' => array_map([self::class, 'encode'], $car)],
                 'updateMask' => ['fieldPaths' => array_keys($car)], 'currentDocument' => ['exists' => true],
                 'updateTransforms' => [['fieldPath' => 'updatedAt', 'setToServerValue' => 'REQUEST_TIME']]]]]);

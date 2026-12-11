@@ -48,7 +48,7 @@
                 <li><a href="{{route('carpool.my-trips')}}"><i class="fa fa-car mr-2"></i> {{trans('lang.cp_my_trips')}}</a>
                 </li>
                 {{-- Carpool profile (user, 11 Dec, as the Poolmate web): documents, vehicles, preferences; only in the Carpool section --}}
-                <li><a href="{{route('carpool.profile')}}"><i class="fa fa-id-card mr-2"></i> {{trans('lang.cp_profile')}}</a>
+                <li><a href="{{route('carpool.profile')}}"><i class="fa fa-certificate mr-2"></i> {{trans('lang.cp_profile')}}</a>
                 </li>
             @else
                 <li><a href="{{route('my_order')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}</a>
