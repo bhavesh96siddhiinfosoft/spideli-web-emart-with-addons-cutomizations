@@ -68,8 +68,10 @@
     <div class="container pb-4">
         <div class="cp-card" id="cp_card">
             <div class="cp-tabs" role="tablist">
-                <button type="button" class="cp-tab {{ $isParcel ? '' : 'active' }}" data-pane="cp_pane_find" role="tab">{{ trans('lang.cp_find_title') }}</button>
-                @if ($parcelOn)<button type="button" class="cp-tab {{ $isParcel ? 'active' : '' }}" data-pane="cp_pane_parcel" role="tab">{{ trans('lang.cp_parcel_tab') }}</button>@endif
+                {{-- the lists under the box belong to a mode (Next rides / Trips and Shipping requests, built by the server): switching
+                     between Find a ride and Send a parcel opens that mode (user, 11 Dec); Publish a ride only switches the box --}}
+                <button type="button" class="cp-tab {{ $isParcel ? '' : 'active' }}" data-pane="cp_pane_find" role="tab" @if ($isParcel) data-href="{{ url('/') }}" @endif id="cp_tab_find">{{ trans('lang.cp_find_title') }}</button>
+                @if ($parcelOn)<button type="button" class="cp-tab {{ $isParcel ? 'active' : '' }}" data-pane="cp_pane_parcel" role="tab" @if (!$isParcel) data-href="{{ url('/') . '?mode=parcel' }}" @endif id="cp_tab_parcel">{{ trans('lang.cp_parcel_tab') }}</button>@endif
                 <button type="button" class="cp-tab" data-pane="cp_pane_publish" role="tab">{{ trans('lang.cp_publish_tab') }}</button>
             </div>
             <div class="cp-pane {{ $isParcel ? '' : 'active' }}" id="cp_pane_find">
@@ -293,6 +295,7 @@
         t.addEventListener('click', function () {
             document.querySelectorAll('.cp-tab').forEach(function (x) { x.classList.toggle('active', x === t); });
             document.querySelectorAll('.cp-pane').forEach(function (p) { p.classList.toggle('active', p.id === t.getAttribute('data-pane')); });
+            if (t.getAttribute('data-href')) { window.location.href = t.getAttribute('data-href'); }   // the other mode's lists
         });
     });
     [['cpSearch', pairs.slice(0, 2), 'cp_place_error'], ['cpParcelSearch', pairs.slice(2), null]].forEach(function (f) {
