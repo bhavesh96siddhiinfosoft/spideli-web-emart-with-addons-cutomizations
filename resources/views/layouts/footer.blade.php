@@ -748,13 +748,13 @@
         return '<div class="section-list-inner col-md-3 mb-4 select_section' + active + '"' +
             ' data-color="' + datas.color + '"' +
             ' service_type="' + datas.serviceType + '"' +
-            ' data-name="' + datas.name + '"' +
+            ' data-name="' + escapeGroupName(spideliLocalName(datas)) + '"' +
             ' data-dine_in="' + dineIn + '"' +
             ' data-id="' + datas.id + '">' +
             '<div class="section-block bg-white rounded d-block py-3 px-2 text-center shadow-lg">' +
             '<span class="section-img"><img alt="#" src="' + image +
             '" onerror="this.onerror=null;this.src=\'' + placeholderImage + '\'" class="img-fluid item-img w-100"></span>' +
-            '<span class="section-name mt-2 d-block">' + datas.name + '</span></div></div>';
+            '<span class="section-name mt-2 d-block">' + escapeGroupName(spideliLocalName(datas)) + '</span></div></div>';
     }
 
     /* Group names arrive HTML-ESCAPED. The admin panel seeds them through
@@ -768,6 +768,13 @@
      *
      * Setting innerHTML on a detached textarea decodes entities and executes
      * nothing - a textarea has no markup of its own. */
+    /* F62 (client, 14 Dec): a section's / group's name in the visitor's language: names.fr in French, else the English one
+     * (names.en, then name). */
+    function spideliLocalName(o) {
+        var lang = String(document.documentElement.lang || 'en').slice(0, 2);
+        var n = (o && o.names) || {};
+        return (lang === 'fr' && n.fr) ? n.fr : (n.en || (o && o.name) || '');
+    }
     function escapeGroupName(value) {
         var decoder = document.createElement('textarea');
         decoder.innerHTML = String(value || '');
@@ -873,7 +880,7 @@
 
             html += '<div class="col-12 section-group-heading mb-2">' +
                 '<h6 class="font-weight-bold mb-0">' +
-                escapeGroupName(group.name) +
+                escapeGroupName(spideliLocalName(group)) +
                 '</h6></div>';
 
             members.forEach(function (datas) {

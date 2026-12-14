@@ -8,6 +8,8 @@
     jQuery("#overlay").show();
     var placeholderImageRef = database.collection('settings').doc('placeHolderImage');
     var placeholderImageSrc = '';
+    /* F62: the section's name in the visitor's language (names.fr in French, else the English one). */
+    function spideliLayerName(o) { var lang = String(document.documentElement.lang || 'en').slice(0, 2); var n = (o && o.names) || {}; return $('<div>').text((lang === 'fr' && n.fr) ? n.fr : (n.en || o.name || '')).html(); }
     placeholderImageRef.get().then(async function (placeholderImageSnapshots) {
         var placeHolderImageData = placeholderImageSnapshots.data();
         placeholderImageSrc = placeHolderImageData.image;
@@ -88,7 +90,7 @@
             } else {
                 photo = placeholderImageSrc;
             }
-                html = html + '<div class="cat-item px-2 py-1" data-color="' + val.color + '" service_type="' + val.serviceType + '" data-name="' + val.name + '" data-dine_in="' + val.dine_in_active + '" data-id="' + val.id + '"><a class="bg-white d-block p-2 text-center shadow-sm cat-link" href="javascript:void(0)"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid mb-2"><p class="m-0 small">' + val.name + '</p></a></div>';
+                html = html + '<div class="cat-item px-2 py-1" data-color="' + val.color + '" service_type="' + val.serviceType + '" data-name="' + spideliLayerName(val) + '" data-dine_in="' + val.dine_in_active + '" data-id="' + val.id + '"><a class="bg-white d-block p-2 text-center shadow-sm cat-link" href="javascript:void(0)"><img alt="#" src="' + photo + '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" class="img-fluid mb-2"><p class="m-0 small">' + spideliLayerName(val) + '</p></a></div>';
         });
         return html;
     }
