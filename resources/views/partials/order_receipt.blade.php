@@ -146,7 +146,39 @@
          * of the receipt: the figures are already on the page by this point. */
         y = drawReceiptCodes(doc, left, y);
 
-        doc.save(receiptFileName());
+        /* F65: Spideli's signature at the bottom (Admin > Settings > Receipt signature). Read when the page loaded, so
+         * this is normally immediate; a failure costs only the signature, never the receipt. */
+        var finish = function (sig) {
+            try { y = drawReceiptSignature(doc, sig, y); } catch (err) { }
+            doc.save(receiptFileName());
+        };
+        (typeof spideliReceiptSignatureLoad === 'function' ? spideliReceiptSignatureLoad() : Promise.resolve(null))
+            .then(finish, function () { finish(null); });
+    }
+
+    /* F65: draws the signature block (image, name, title) right-aligned under the receipt; returns the new y. Nothing
+     * when the setting is off or empty (the same rule as spideliReceiptSignatureHtml). */
+    function drawReceiptSignature(doc, sig, y) {
+        if (!sig || sig.enabled !== true) { return y; }
+        var img = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(String(sig.image || '')) ? sig.image : '';
+        var name = String(sig.name || '').trim(), title = String(sig.title || '').trim();
+        if (!img && !name) { return y; }
+        var pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight(), right = pageW - 40;
+        var w = 0, h = 0;
+        if (img) {
+            var props = doc.getImageProperties(img);
+            h = 60; w = props.width * h / props.height;
+            if (w > 180) { w = 180; h = props.height * w / props.width; }
+        }
+        if (y + 30 + h + 30 > pageH - 30) { doc.addPage(); y = 50; }
+        y += 30;
+        if (img) {
+            doc.addImage(img, img.indexOf('image/png') > 0 ? 'PNG' : 'JPEG', right - w, y, w, h);
+            y += h + 4;
+        }
+        if (name) { y += 12; doc.setFontSize(10); doc.setFont(undefined, 'bold'); doc.text(name, right, y, { align: 'right' }); doc.setFont(undefined, 'normal'); }
+        if (title) { y += 12; doc.setFontSize(9); doc.text(title, right, y, { align: 'right' }); }
+        return y;
     }
 
     /* Renders the QR code and barcode into the PDF and returns the new y.
@@ -283,3 +315,4 @@
         downloadOrderReceipt();
     });
 </script>
+@include('partials.receipt_signature')   {{-- F65: loads Spideli's signature for the PDF --}}

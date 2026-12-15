@@ -72,6 +72,7 @@
                 </div>
             @endforeach
         </div>
+        <div class="spideli-receipt-signature"></div>{{-- F65: Spideli's signature --}}
         <a href="{{ route('my-tickets') }}" class="no-print">&larr; {{ trans('lang.event_my_tickets') }}</a>
     </div>
 </div>
@@ -86,3 +87,4 @@
         });
     });
 </script>
+@include('partials.receipt_signature')   {{-- F65 --}}
