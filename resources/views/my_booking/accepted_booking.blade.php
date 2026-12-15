@@ -60,6 +60,12 @@
                                             <label class="control-label"><strong>{{ trans('lang.status') }}
                                                     : </strong><span id="booking-status"></span></label>
                                         </div>
+                                        {{-- F66: the booking's receipt (PDF) with its tasks --}}
+                                        <div class="form-group widt-100 gendetail-col">
+                                            <button type="button" class="btn btn-outline-primary btn-sm download-receipt-btn" data-receipt-id="booking" style="display:none;">
+                                                <i class="fa fa-download mr-1"></i>{{ trans('lang.receipt_download') }}
+                                            </button>
+                                        </div>
                                         <div class="booking-otp-div" style="display:none">
                                             <div class="form-group widt-100 gendetail-col  d-flex">
                                                 <label class="control-label " style="width:35%;"><strong>{{ trans('lang.otp') }}
@@ -761,3 +767,4 @@
     }
 </script>
 @include('my_booking.partials.tasks_script')
+@include('my_booking.partials.booking_receipt')   {{-- F66 --}}

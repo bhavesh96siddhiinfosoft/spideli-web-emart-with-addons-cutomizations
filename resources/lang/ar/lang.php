@@ -1975,4 +1975,14 @@ return [
     'cp_veh_photos' => 'صور السيارة (:n كحد أقصى)',
     'cp_veh_err_photo' => 'يرجى إضافة صورة واحدة على الأقل للسيارة.',
     'cp_veh_err_photos_max' => ':n صور كحد أقصى.',
+    // F66: the booking receipt's tasks
+    'f66_tasks' => 'المهام',
+    'f66_task' => 'المهمة',
+    'f66_worker' => 'العامل',
+    'f66_payment' => 'الدفع',
+    'f66_tasks_total' => 'إجمالي المهام',
+    'f66_tasks_paid' => 'المهام المدفوعة',
+    'f66_tasks_due' => 'المهام المتبقية للدفع',
+    'f66_progress' => 'تم إنجاز :done من :count',
+    'f66_no_worker' => 'لا يوجد عامل بعد',
 ];

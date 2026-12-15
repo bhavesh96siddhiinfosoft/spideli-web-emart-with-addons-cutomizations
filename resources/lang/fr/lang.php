@@ -2143,4 +2143,14 @@ return [
     'cp_veh_photos' => 'Photos du véhicule (:n au plus)',
     'cp_veh_err_photo' => 'Veuillez ajouter au moins une photo du véhicule.',
     'cp_veh_err_photos_max' => ':n photos au plus.',
+    // F66: the booking receipt's tasks
+    'f66_tasks' => 'Tâches',
+    'f66_task' => 'Tâche',
+    'f66_worker' => 'Intervenant',
+    'f66_payment' => 'Paiement',
+    'f66_tasks_total' => 'Total des tâches',
+    'f66_tasks_paid' => 'Tâches payées',
+    'f66_tasks_due' => 'Tâches restant à payer',
+    'f66_progress' => ':done sur :count terminées',
+    'f66_no_worker' => 'Pas encore d\'intervenant',
 ];

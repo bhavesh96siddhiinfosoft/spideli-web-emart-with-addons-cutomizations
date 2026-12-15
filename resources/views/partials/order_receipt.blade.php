@@ -57,7 +57,8 @@
         [
             ["{{ trans('lang.order_number') }}", orderReceipt.orderNumber],
             ["{{ trans('lang.date_created') }}", orderReceipt.date],
-            ["{{ trans('lang.status') }}", orderReceipt.status]
+            ["{{ trans('lang.status') }}", orderReceipt.status],
+            ["{{ trans('lang.payment_status') }}", orderReceipt.paymentStatus]   // F66: on-demand bookings
         ].forEach(function (row) {
             if (row[1]) {
                 doc.text(row[0] + ': ' + row[1], left, y);
@@ -144,6 +145,9 @@
          *
          * Drawn last so a failure in either cannot cost the customer the rest
          * of the receipt: the figures are already on the page by this point. */
+        /* F66: an on-demand booking's tasks (my_booking/partials/booking_receipt), with their own totals. */
+        y = drawReceiptTasks(doc, left, y);
+
         y = drawReceiptCodes(doc, left, y);
 
         /* F65: Spideli's signature at the bottom (Admin > Settings > Receipt signature). Read when the page loaded, so
@@ -154,6 +158,32 @@
         };
         (typeof spideliReceiptSignatureLoad === 'function' ? spideliReceiptSignatureLoad() : Promise.resolve(null))
             .then(finish, function () { finish(null); });
+    }
+
+    /* F66: the Tasks table ({title, head, rows, lines}) and its totals; returns the new y. Nothing without tasks. */
+    function drawReceiptTasks(doc, left, y) {
+        var t = orderReceipt.tasks;
+        if (!t || !t.rows || !t.rows.length) { return y; }
+        if (y + 80 > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 50; }
+        y += 22;
+        doc.setFontSize(12);
+        doc.setFont(undefined, 'bold');
+        doc.text(String(t.title || ''), left, y);
+        doc.setFont(undefined, 'normal');
+        doc.autoTable({
+            startY: y + 8,
+            head: [t.head],
+            body: t.rows,
+            styles: { fontSize: 8.5, cellPadding: 4 },
+            headStyles: { fillColor: [245, 245, 245], textColor: 20 },
+            columnStyles: { 4: { halign: 'right' } },
+            margin: { left: left, right: left }
+        });
+        y = doc.lastAutoTable.finalY + 18;
+        (t.lines || []).forEach(function (line) {
+            y = summaryLine(doc, line.label, line.value, y, line.bold === true);
+        });
+        return y;
     }
 
     /* F65: draws the signature block (image, name, title) right-aligned under the receipt; returns the new y. Nothing
