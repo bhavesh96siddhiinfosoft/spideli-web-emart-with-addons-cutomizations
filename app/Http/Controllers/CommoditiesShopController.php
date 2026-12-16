@@ -39,16 +39,19 @@ class CommoditiesShopController extends Controller
         $cats = $products = [];
         $error = null;
         $user = null;
+        $region = null;
         try {
             if (!$section) {
                 throw new \RuntimeException('no section');
             }
-            $items = Shop::browse($section['id']);
-            [$cats, $products] = Shop::products();
-            $banners = EventShop::banners($section['id']);
             if (Auth::check()) {
                 $user = Shop::get('users/' . $this->customerId()) ?: null;
             }
+            // the customer's region (user, 16 Dec): the account's, else the region chosen in the header; none = every region
+            $region = $this->region($section, $user);
+            $items = array_filter(Shop::browse($section['id']), function ($c) use ($region) { return !$region || ($c['regionId'] ?? '') === $region['id']; });
+            [$cats, $products] = Shop::products();
+            $banners = EventShop::banners($section['id']);
         } catch (\Throwable $e) {
             Log::warning('Commodities home: ' . $e->getMessage());
             $error = trans('lang.cm_read_error');
@@ -67,7 +70,7 @@ class CommoditiesShopController extends Controller
             'items' => array_filter($items, function ($c) use ($f) { return Shop::matches($c, $f); }),
             'counts' => $counts, 'cats' => $cats, 'products' => $products, 'banners' => $banners, 'f' => $f,
             'filtered' => $f['kind'] !== '' || $f['product'] !== '' || $f['q'] !== '',
-            'currencies' => $this->currencies($items), 'docState' => $user ? Shop::docState($user) : null, 'error' => $error,
+            'currencies' => $this->currencies($items), 'docState' => $user ? Shop::docState($user) : null, 'region' => $region, 'error' => $error,
         ]);
     }
 
@@ -112,13 +115,24 @@ class CommoditiesShopController extends Controller
         try {
             $user = Shop::get('users/' . $uid) ?: [];
             [$cats, $products] = Shop::products();
-            $regions = Shop::regions($section);
+            $region = $this->region($section, $user);
         } catch (\Throwable $e) {
             Log::warning('Commodities post form: ' . $e->getMessage());
             return $this->result(false, trans('lang.cm_read_error'));
         }
-        return view('commodities.post', ['uid' => $uid, 'docState' => Shop::docState($user), 'cats' => $cats, 'products' => $products, 'regions' => $regions,
-            'region' => (string)($_COOKIE['active_region_id'] ?? ''), 'error' => session('cm_error'), 'errors_list' => session('cm_errors', [])]);
+        return view('commodities.post', ['uid' => $uid, 'docState' => Shop::docState($user), 'cats' => $cats, 'products' => $products, 'region' => $region,
+            'item' => null, 'extend' => false, 'error' => session('cm_error'), 'errors_list' => session('cm_errors', [])]);
+    }
+
+    /** The customer's region in the section (from the account; the header's region for a visitor), or null. */
+    protected function region(array $section, array $user = null)
+    {
+        $visitor = (string)($_COOKIE['active_region_id'] ?? '');
+        if ($user) {
+            return Shop::userRegion($user, $section, $visitor);
+        }
+        $regions = Shop::regions($section);
+        return isset($regions[$visitor]) ? ['id' => $visitor, 'name' => $regions[$visitor]] : null;
     }
 
     public function store(Request $request)
@@ -130,7 +144,12 @@ class CommoditiesShopController extends Controller
         $uid = $this->customerId();
         try {
             [, $products] = Shop::products();
-            [$f, $errors] = Shop::postForm($request->all(), Shop::regions($section), $products, $uid);
+            $region = $this->region($section, Shop::get('users/' . $uid) ?: []);
+            if (!$region) {
+                return redirect()->route('com.post')->withInput()->with('cm_error', trans('lang.cm_no_user_region'));
+            }
+            // the region is the account's (user, 16 Dec): never the one sent by the form
+            [$f, $errors] = Shop::postForm(['regionId' => $region['id']] + $request->except('regionId'), [$region['id'] => $region['name']], $products, $uid);
             if ($errors) {
                 return redirect()->route('com.post')->withInput()->with('cm_errors', $errors);
             }
@@ -139,6 +158,50 @@ class CommoditiesShopController extends Controller
             return redirect()->route('com.post')->withInput()->with('cm_error', $this->message($e, 'cm_failed'));
         }
         return redirect()->route('com.mine')->with('cm_ok', trans('lang.cm_posted', ['code' => $code]));
+    }
+
+    /* ------------------------------------------------------------ editing a post (user, 16 Dec) */
+
+    /** The post form filled with the customer's post; ?extend=1 (the Extend button) proposes a new "Valid until" date. */
+    public function edit(Request $request, $id)
+    {
+        $uid = $this->customerId();
+        try {
+            $item = Shop::editable($id, $uid);
+            $user = Shop::get('users/' . $uid) ?: [];
+            [$cats, $products] = Shop::products();
+            $regions = ($s = Shop::section((string)($item['sectionId'] ?? ''))) ? Shop::regions($s) : [];
+        } catch (\Throwable $e) {
+            return redirect()->route('com.mine')->with('cm_error', $this->message($e, 'cm_unknown'));
+        }
+        $rid = (string)($item['regionId'] ?? '');
+        return view('commodities.post', ['uid' => $uid, 'docState' => Shop::docState($user), 'cats' => $cats, 'products' => $products,
+            'region' => ['id' => $rid, 'name' => $regions[$rid] ?? $rid], 'item' => $item, 'extend' => (bool)$request->query('extend'),
+            'days' => Shop::validityDays($rid), 'error' => session('cm_error'), 'errors_list' => session('cm_errors', [])]);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $uid = $this->customerId();
+        try {
+            $item = Shop::editable($id, $uid);
+            [, $products] = Shop::products();
+            $rid = (string)($item['regionId'] ?? '');
+            if (($item['kind'] ?? '') === 'product' && !isset($products[$item['productId'] ?? '']) && (string)$request->input('productId') === (string)($item['productId'] ?? '')) {
+                $products[$item['productId']] = ['name' => (string)($item['productName'] ?? ''), 'categoryId' => '', 'units' => array_values(array_filter([(string)($item['unit'] ?? '')]))];   // its product since switched off: kept
+            }
+            // the section (Available / Needs), the kind and the region stay the post's own
+            [$f, $errors] = Shop::postForm(['section' => $item['section'] ?? '', 'kind' => $item['kind'] ?? '', 'regionId' => $rid] + $request->except(['section', 'kind', 'regionId']),
+                [$rid => $rid], $products, $uid, null, array_values(array_filter((array)($item['photos'] ?? []), 'is_string')));
+            if ($errors) {
+                return redirect()->route('com.edit', $id)->withInput()->with('cm_errors', $errors);
+            }
+            unset($f['section'], $f['kind'], $f['regionId']);
+            $status = Shop::saveEdit($id, $uid, $f);
+        } catch (\Throwable $e) {
+            return redirect()->route('com.edit', $id)->withInput()->with('cm_error', $this->message($e, 'cm_failed'));
+        }
+        return redirect()->route('com.mine')->with('cm_ok', trans($status === 'waiting' ? 'lang.cm_updated_waiting' : 'lang.cm_updated_open'));
     }
 
     /* ------------------------------------------------------------ My Commodities */

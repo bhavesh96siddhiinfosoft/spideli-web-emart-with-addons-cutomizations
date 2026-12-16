@@ -3,8 +3,8 @@
 @include('events._styles')
 {{-- Commodities: the home of a Commodities section (client's answers 16 Dec), laid out like the Real Estate home: the top
      banners, the two centres "Available" (what people have) and "Needs" (what people look for), the search (kind, product,
-     words), the published posts. Rendered by the server (CommoditiesShopController::home); the region filter is applied in
-     the browser, as for events and properties. --}}
+     words), the published posts of the customer's region (the account's, else the header's: filtered on the server, user
+     16 Dec). Rendered by the server (CommoditiesShopController::home). --}}
 @php
     $q = function (array $set) use ($f) {
         $params = array_filter(array_merge(['side' => $f['side'], 'kind' => $f['kind'], 'product' => $f['product'], 'q' => $f['q']], $set), function ($v) { return $v !== null && $v !== ''; });
@@ -61,7 +61,7 @@
                         <a href="{{ $q(['side' => $s]) }}" class="{{ $f['side'] === $s ? 'active' : '' }}" id="tab_{{ $s }}"><i class="fa fa-{{ $s === 'available' ? 'cubes' : 'search' }}"></i> {{ trans('lang.cm_centre_' . $s) }} <span class="n">{{ $counts[$s] ?? 0 }}</span></a>
                     @endforeach
                 </div>
-                <p class="small text-muted mb-2">{{ trans('lang.cm_centre_' . $f['side'] . '_help') }}</p>
+                <p class="small text-muted mb-2">{{ trans('lang.cm_centre_' . $f['side'] . '_help') }}@if ($region) <span class="badge badge-light ml-1" id="cm_region_note"><i class="fa fa-map-marker"></i> {{ trans('lang.cm_in_region', ['region' => $region['name']]) }}</span>@endif</p>
                 <input type="hidden" name="side" value="{{ $f['side'] }}">
                 <div class="form-row">
                     <div class="col-md-3 mb-2">
@@ -103,11 +103,10 @@
 @include('layouts.nav')
 <script type="text/javascript">
     $(document).ready(async function () {
-        /* the customer's region, as on the other home pages: a post of another region is not shown; no region = all */
+        /* the posts come filtered by the customer's region from the server (user, 16 Dec); the banners as on the other homes */
         try {
             var region = typeof getActiveRegionId === 'function' ? await getActiveRegionId() : '';
             if (region) {
-                $('.cm-card').each(function () { var r = $(this).data('region'); if (r && r !== region) { $(this).remove(); } });
                 $('.cm-banner').each(function () { var rs = String($(this).data('regions') || ''); if (rs !== '' && rs.split(',').indexOf(region) < 0) { $(this).remove(); } });
             }
         } catch (e) {

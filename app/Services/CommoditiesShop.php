@@ -64,6 +64,16 @@ class CommoditiesShop extends RealEstateRentShop
         return $out;
     }
 
+    /**
+     * The customer's region in this section (user, 16 Dec: taken from the account, not chosen): the Carpool rule
+     * (CarpoolShop::userRegion: the account's regions, the header's region, the account's country, the section's only
+     * region). ['id', 'name', 'currency', ...] or null when the customer is in none of the section's regions.
+     */
+    public static function userRegion(array $user = null, array $section = null, $visitorRegion = '')
+    {
+        return CarpoolShop::userRegion($user, $section, (string)$visitorRegion);
+    }
+
     /** [code, currencies document] of a region (public, for the views). */
     public static function currencyOf($regionId)
     {
@@ -283,9 +293,10 @@ class CommoditiesShop extends RealEstateRentShop
     /* ------------------------------------------------------------ posting (C2-C5, C8) */
 
     /**
-     * The post form: [fields, errors]. $regions = the section's [id => name]; $products = products()[1].
+     * The post form: [fields, errors]. $regions = the allowed [id => name]; $products = products()[1]; $keepPhotos = the post's
+     * photos when editing it.
      */
-    public static function postForm(array $in, array $regions, array $products, $uid, \DateTimeInterface $now = null)
+    public static function postForm(array $in, array $regions, array $products, $uid, \DateTimeInterface $now = null, array $keepPhotos = [])
     {
         $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $e = [];
@@ -347,7 +358,7 @@ class CommoditiesShop extends RealEstateRentShop
                 $e[] = trans('lang.cm_err_photos', ['n' => self::PHOTOS]);
             }
             foreach ($photos as $u) {
-                if (!self::ownFile($u, $uid, self::PHOTO_FOLDER)) {
+                if (!self::ownFile($u, $uid, self::PHOTO_FOLDER) && !in_array($u, $keepPhotos, true)) {   // editing: its own photos stay
                     $e[] = trans('lang.cm_err_photo_file');
                     break;
                 }
@@ -515,6 +526,72 @@ class CommoditiesShop extends RealEstateRentShop
         }
         uasort($out, function ($a, $b) { return self::ts($b['createdAt'] ?? null) <=> self::ts($a['createdAt'] ?? null); });
         return $out;
+    }
+
+    /* ------------------------------------------------------------ editing (user, 16 Dec) */
+
+    const EDITABLE = ['waiting', 'open', 'expired', 'refused'];
+    const CONTENT = ['title', 'description', 'city', 'lookingFor', 'productId', 'productName', 'quantity', 'unit', 'quality', 'priceOnRequest', 'price', 'photos'];
+
+    /** The customer's own post they may edit now (waiting, published, expired or refused), or a RuntimeException. */
+    public static function editable($itemId, $uid)
+    {
+        $d = preg_match(self::DOC, (string)$itemId) ? self::get('com_items/' . $itemId) : null;
+        if (!$d || (string)($d['ownerId'] ?? '') !== (string)$uid) {
+            throw new \RuntimeException(trans('lang.cm_unknown'));
+        }
+        if (!in_array(self::state($d), self::EDITABLE, true)) {
+            throw new \RuntimeException(trans('lang.cm_err_state'));
+        }
+        return $d + ['id' => (string)$itemId];
+    }
+
+    /**
+     * Saves the poster's changes ($f from postForm(), with the post's own section, kind and region). A refused post goes back to
+     * Spideli's check; a published or expired one too when its content changes; changing only the "Valid until" date keeps it
+     * published (an expired one is published again: the Extend button). An empty date keeps a future one, else (published) the
+     * region's days from today. Returns the new status.
+     */
+    public static function saveEdit($itemId, $uid, array $f, \DateTimeInterface $now = null)
+    {
+        $now = $now ?: new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        return self::transact(function ($read) use ($itemId, $uid, $f, $now) {
+            $item = $read(['com_items/' . $itemId])['com_items/' . $itemId];
+            if (!$item || (string)($item['ownerId'] ?? '') !== (string)$uid) {
+                throw new \RuntimeException(trans('lang.cm_unknown'));
+            }
+            $st = self::state($item);
+            if (!in_array($st, self::EDITABLE, true)) {
+                throw new \RuntimeException(trans('lang.cm_err_state'));
+            }
+            $fields = [];
+            $changed = false;
+            foreach (self::CONTENT as $k) {
+                if (!array_key_exists($k, $f)) {
+                    continue;
+                }
+                $new = $f[$k];
+                $old = $item[$k] ?? null;
+                $empty = function ($v) { return $v === null || $v === '' || $v === false || $v === []; };   // unset = empty
+                $same = is_numeric($new) && is_numeric($old) ? (float)$new == (float)$old : ($new === $old || ($empty($new) && $empty($old)));
+                if (!$same) {
+                    $changed = true;
+                }
+                $fields[$k] = $new;
+            }
+            $status = $st === 'refused' || $st === 'waiting' || $changed ? 'waiting' : 'open';
+            $until = $f['validUntil'] ?? null;
+            if (!$until instanceof \DateTimeInterface) {
+                $cur = $item['validUntil'] ?? null;
+                $until = $cur instanceof \DateTimeInterface && $cur > $now ? $cur
+                    : ($status === 'open' ? \DateTimeImmutable::createFromInterface($now)->setTimezone(new \DateTimeZone('UTC'))->modify('+' . self::validityDays((string)($item['regionId'] ?? '')) . ' days')->setTime(23, 59, 59) : null);
+            }
+            $fields += ['validUntil' => $until, 'status' => $status];
+            if ($status === 'waiting') {
+                $fields['refusedReason'] = '';
+            }
+            return ['writes' => [self::update('com_items/' . $itemId, $fields, ['updatedAt'])], 'result' => $status];
+        });
     }
 
     /** The poster withdraws their post while waiting or open (C8). */

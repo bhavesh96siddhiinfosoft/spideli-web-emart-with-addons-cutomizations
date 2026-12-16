@@ -213,6 +213,8 @@ Route::get('commodities/item/{id}', [App\Http\Controllers\CommoditiesShopControl
 Route::post('commodities/item/{id}/interest', [App\Http\Controllers\CommoditiesShopController::class, 'interest'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.interest');
 Route::get('commodities/post', [App\Http\Controllers\CommoditiesShopController::class, 'create'])->name('com.post');
 Route::post('commodities/post', [App\Http\Controllers\CommoditiesShopController::class, 'store'])->middleware('throttle:10,1')->name('com.post.store');
+Route::get('commodities/post/{id}/edit', [App\Http\Controllers\CommoditiesShopController::class, 'edit'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('com.edit');   // user, 16 Dec
+Route::post('commodities/post/{id}', [App\Http\Controllers\CommoditiesShopController::class, 'update'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:10,1')->name('com.update');
 Route::get('my-commodities', [App\Http\Controllers\CommoditiesShopController::class, 'mine'])->name('com.mine');
 Route::post('my-commodities/{id}/withdraw', [App\Http\Controllers\CommoditiesShopController::class, 'withdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.withdraw');
 Route::post('my-commodities/{id}/extend', [App\Http\Controllers\CommoditiesShopController::class, 'extend'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.extend');

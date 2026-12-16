@@ -52,7 +52,9 @@
                     <div class="text-right">
                         <span class="badge badge-{{ $stCls[$st] }} px-3 py-2">{{ trans('lang.cm_status_' . $st) }}</span>
                         <div class="mt-2 d-flex justify-content-end" style="gap:6px">
-                            @if (in_array($st, ['open', 'expired'], true))<form method="POST" action="{{ route('com.extend', $id) }}">@csrf<button type="submit" class="btn btn-sm btn-outline-primary">{{ trans('lang.cm_extend') }}</button></form>@endif
+                            @if (in_array($st, \App\Services\CommoditiesShop::EDITABLE, true))<a href="{{ route('com.edit', $id) }}" class="btn btn-sm btn-outline-secondary" id="edit_{{ $id }}"><i class="fa fa-pencil"></i> {{ trans('lang.cm_edit') }}</a>@endif
+                            {{-- Extend opens the edit form with a new date proposed (user, 16 Dec) --}}
+                            @if (in_array($st, ['open', 'expired'], true))<a href="{{ route('com.edit', [$id, 'extend' => 1]) }}" class="btn btn-sm btn-outline-primary" id="extend_{{ $id }}">{{ trans('lang.cm_extend') }}</a>@endif
                             @if (in_array($st, ['waiting', 'open'], true))<form method="POST" action="{{ route('com.withdraw', $id) }}" onsubmit="return confirm({{ json_encode(trans('lang.cm_withdraw_confirm')) }})">@csrf<button type="submit" class="btn btn-sm btn-outline-danger">{{ trans('lang.cm_withdraw') }}</button></form>@endif
                         </div>
                     </div>
