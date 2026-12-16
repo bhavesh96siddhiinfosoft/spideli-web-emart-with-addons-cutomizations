@@ -2311,7 +2311,7 @@ return [
     'cm_paid_not_done' => 'Votre paiement a été reçu mais pas enregistré. Spideli va le vérifier ; contactez le support avec votre référence de paiement.',
     'cm_paid_title' => 'Paiement reçu',
     'cm_not_done_title' => 'Non effectué',
-    'cm_docs_title' => 'Documents Matières premières',
+    'cm_docs_title' => 'Vérification du compte',
     'cm_docs_help' => 'Pour publier et manifester votre intérêt, envoyez les documents demandés par Spideli. Spideli les vérifie.',
     'cm_docs_state_approved' => 'Approuvés',
     'cm_docs_state_pending' => 'En vérification',
@@ -2332,6 +2332,6 @@ return [
     'cm_docs_needed' => 'Envoyez d\'abord vos documents Matières premières : Spideli les vérifie avant que vous puissiez publier ou manifester votre intérêt.',
     'cm_docs_needed_short' => 'Vos documents sont nécessaires pour publier.',
     'cm_docs_waiting' => 'Spideli vérifie vos documents.',
-    'cm_docs_send' => 'Envoyer mes documents',
-    'cm_docs_see' => 'Voir mes documents',
+    'cm_docs_send' => 'Vérifier mon compte',
+    'cm_docs_see' => 'Voir ma vérification',
 ];

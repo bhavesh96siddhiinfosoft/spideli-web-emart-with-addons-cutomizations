@@ -2143,7 +2143,7 @@ return [
     'cm_paid_not_done' => 'تم استلام دفعتك لكن لم تُسجل. ستتحقق Spideli منها؛ تواصل مع الدعم مع مرجع الدفع.',
     'cm_paid_title' => 'تم استلام الدفع',
     'cm_not_done_title' => 'لم يتم',
-    'cm_docs_title' => 'مستندات السلع',
+    'cm_docs_title' => 'التحقق من الحساب',
     'cm_docs_help' => 'للنشر وإبداء الاهتمام، أرسل المستندات التي تطلبها Spideli. تتحقق منها Spideli.',
     'cm_docs_state_approved' => 'موافق عليها',
     'cm_docs_state_pending' => 'قيد التحقق',
@@ -2164,6 +2164,6 @@ return [
     'cm_docs_needed' => 'أرسل مستندات السلع أولاً: تتحقق منها Spideli قبل أن تتمكن من النشر أو إبداء الاهتمام.',
     'cm_docs_needed_short' => 'مستنداتك مطلوبة للنشر.',
     'cm_docs_waiting' => 'تتحقق Spideli من مستنداتك.',
-    'cm_docs_send' => 'أرسل مستنداتي',
-    'cm_docs_see' => 'عرض مستنداتي',
+    'cm_docs_send' => 'تحقق من حسابي',
+    'cm_docs_see' => 'عرض حالة التحقق',
 ];

@@ -42,7 +42,8 @@
         <div class="container">
             @if ($error)<div class="alert alert-danger mt-4">{{ $error }}</div>@endif
             @if (session('cm_error'))<div class="alert alert-danger mt-4" id="cm_error">{{ session('cm_error') }}</div>@endif
-            {{-- post an offer or a need (C1: once the Commodities documents are approved) --}}
+            {{-- post an offer or a need (C1: once the Commodities documents are approved); only for a signed-in customer (user, 16 Dec) --}}
+            @auth
             <div class="d-flex flex-wrap align-items-center justify-content-between mt-4 p-3 cm-box" id="cm_post_box">
                 <div><strong>{{ trans('lang.cm_post_title') }}</strong><div class="small text-muted">{{ trans('lang.cm_post_teaser') }}</div>
                     @if ($docState === 'pending')<div class="small text-warning mt-1" id="cm_doc_pending">{{ trans('lang.cm_docs_waiting') }}</div>
@@ -52,6 +53,7 @@
                     <a href="{{ route('com.mine') }}" class="btn btn-outline-primary" id="cm_mine_btn">{{ trans('lang.cm_my') }}</a>
                 </div>
             </div>
+            @endauth
             {{-- the two centres and the search --}}
             <form method="GET" action="{{ url('/') }}" class="cm-search" id="cmSearch">
                 <div class="cm-tabs">
