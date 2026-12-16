@@ -208,6 +208,20 @@ Route::post('carpool/requests/{id}/offer', [App\Http\Controllers\CarpoolShopCont
 Route::post('carpool/requests/{id}/close', [App\Http\Controllers\CarpoolShopController::class, 'requestClose'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.requests.close');
 Route::post('carpool/requests/{id}/offers/{offerId}/accept', [App\Http\Controllers\CarpoolShopController::class, 'offerAccept'])->where(['id' => '[A-Za-z0-9_-]{1,128}', 'offerId' => '[A-Za-z0-9_-]{1,128}'])->middleware('throttle:20,1')->name('carpool.offers.accept');
 Route::post('carpool/offers/{id}/withdraw', [App\Http\Controllers\CarpoolShopController::class, 'offerWithdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.withdraw');
+// Spideli Commodities (second client document, Part 2; client's answers 16 Dec): the home is HomeController ("Commodities Service")
+Route::get('commodities/item/{id}', [App\Http\Controllers\CommoditiesShopController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('com.item');
+Route::post('commodities/item/{id}/interest', [App\Http\Controllers\CommoditiesShopController::class, 'interest'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.interest');
+Route::get('commodities/post', [App\Http\Controllers\CommoditiesShopController::class, 'create'])->name('com.post');
+Route::post('commodities/post', [App\Http\Controllers\CommoditiesShopController::class, 'store'])->middleware('throttle:10,1')->name('com.post.store');
+Route::get('my-commodities', [App\Http\Controllers\CommoditiesShopController::class, 'mine'])->name('com.mine');
+Route::post('my-commodities/{id}/withdraw', [App\Http\Controllers\CommoditiesShopController::class, 'withdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.withdraw');
+Route::post('my-commodities/{id}/extend', [App\Http\Controllers\CommoditiesShopController::class, 'extend'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.extend');
+Route::get('commodities/documents', [App\Http\Controllers\CommoditiesShopController::class, 'documents'])->name('com.documents');
+Route::post('commodities/documents', [App\Http\Controllers\CommoditiesShopController::class, 'documentsSave'])->middleware('throttle:10,1')->name('com.documents.save');
+Route::get('commodities/deal/{id}/pay', [App\Http\Controllers\CommoditiesShopController::class, 'deal'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('com.deal');
+Route::post('commodities/deal/{id}/pay', [App\Http\Controllers\CommoditiesShopController::class, 'pay'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.deal.pay');
+Route::get('commodities/deal/checkout/{id}/done', [App\Http\Controllers\CommoditiesShopController::class, 'done'])->where('id', 'cmk_[0-9]+_[a-z0-9]{10}')->name('com.deal.done');
+Route::get('commodities/deal/checkout/{id}/failed', [App\Http\Controllers\CommoditiesShopController::class, 'failed'])->where('id', 'cmk_[0-9]+_[a-z0-9]{10}')->name('com.deal.failed');
 
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');

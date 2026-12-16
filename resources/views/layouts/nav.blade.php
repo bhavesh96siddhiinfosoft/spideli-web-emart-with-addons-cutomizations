@@ -50,6 +50,12 @@
                 {{-- Carpool profile (user, 11 Dec, as the Poolmate web): documents, vehicles, preferences; only in the Carpool section --}}
                 <li><a href="{{route('carpool.profile')}}"><i class="fa fa-certificate mr-2"></i> {{trans('lang.cp_profile')}}</a>
                 </li>
+            @elseif(@$_COOKIE['service_type'] == "Commodities Service")
+                {{-- Commodities (second client document, Part 2): my posts, interests and deals; my Commodities documents --}}
+                <li><a href="{{route('com.mine')}}"><i class="fa fa-cubes mr-2"></i> {{trans('lang.cm_my')}}</a>
+                </li>
+                <li><a href="{{route('com.documents')}}"><i class="fa fa-certificate mr-2"></i> {{trans('lang.cm_docs_title')}}</a>
+                </li>
             @else
                 <li><a href="{{route('my_order')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}</a>
                 </li>
