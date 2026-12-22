@@ -16,7 +16,20 @@
     .trw-ticket .head { background: var(--ev-accent); color: #fff; padding: 16px 20px; }
     .trw-ticket .body { padding: 20px; }
     .trw-qr { display: inline-block; padding: 10px; background: #fff; border: 1px solid #eef0f3; border-radius: 12px; }
-    @media print { header, footer, .no-print, nav { display: none !important; } }
+    /* Print = the ticket only (user, 22 Dec): no site header (the narrow-screen one is a .d-none block the theme shows), messages,
+       links or buttons. The layout closes <body> early, so the page's blocks are direct children of body. The QR stays beside the
+       passengers and the coloured band prints even without "Background graphics". */
+    @media print {
+        @page { size: A4 portrait; margin: 12mm; }
+        html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+        body > *:not(.siddhi-popular), .siddhi-popular > .container > *:not(#trw_ticket), .no-print { display: none !important; }
+        .siddhi-popular, .siddhi-popular > .container { margin: 0 !important; padding: 0 !important; max-width: none !important; width: 100% !important; }
+        #trw_ticket { margin: 0 !important; border: 1px solid #d1d5db; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #trw_ticket .head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #trw_ticket .body > .row { display: flex !important; flex-wrap: nowrap !important; }
+        #trw_ticket .col-md-7 { flex: 0 0 62% !important; max-width: 62% !important; }
+        #trw_ticket .col-md-5 { flex: 0 0 38% !important; max-width: 38% !important; }
+    }
 </style>
 <div class="siddhi-popular">
     <div class="container py-5" style="max-width:820px">
