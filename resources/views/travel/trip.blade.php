@@ -32,14 +32,19 @@
                 <div class="row">
                     <div class="col-md-7">
                         <div class="small text-muted">{{ trans('lang.trw_departure') }}</div>
-                        <div class="font-weight-bold mb-2" style="font-size:18px">{{ $b['departureDate'] ?? '' }} · {{ $b['departureTime'] ?? '' }}</div>
+                        <div class="font-weight-bold {{ $state === 'booked' && !$missed ? 'mb-0' : 'mb-2' }}" style="font-size:18px">{{ $b['departureDate'] ?? '' }} · {{ $b['departureTime'] ?? '' }}</div>
+                        {{-- user, 22 Dec: the ticket is for the departure booked; the validity period (T10, T12, T13) is the time to change or rebook it --}}
+                        @if ($state === 'booked' && !$missed)
+                            @php $depDay = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($b['departureDate'] ?? '')); @endphp
+                            <div class="small text-success mb-2" id="trw_valid_for"><i class="fa fa-check-circle"></i> {{ trans('lang.trw_valid_for', ['date' => $depDay ? $depDay->format('d M Y') : ($b['departureDate'] ?? ''), 'time' => $b['departureTime'] ?? '']) }}</div>
+                        @endif
                         <div class="small text-muted">{{ trans('lang.trw_class') }}</div><div class="mb-2">{{ $b['className'] ?? '' }}</div>
                         <table class="table table-sm mb-2" id="trw_passengers">
                             <thead><tr><th>{{ trans('lang.trw_number') }}</th><th>{{ trans('lang.trw_passenger_name') }}</th></tr></thead>
                             <tbody>@foreach ((array)($b['passengers'] ?? []) as $p)<tr><td><strong>{{ $p['number'] ?? '' }}</strong></td><td>{{ $p['name'] ?? '' }}</td></tr>@endforeach</tbody>
                         </table>
                         <div class="small text-muted">{{ trans('lang.trw_paid') }}: {{ $money($b['paidTotal'] ?? $b['amount'] ?? 0) }}@if ($state === 'refunded') · {{ trans('lang.trw_refunded', ['amount' => $money($b['refunded'] ?? 0)]) }}@endif</div>
-                        @if (($b['validUntil'] ?? null) instanceof DateTimeInterface)<div class="small text-muted">{{ trans('lang.trw_valid_until', ['date' => Shop::display($b['validUntil'], 'd M Y')]) }}</div>@endif
+                        @if (in_array($state, ['booked', 'open'], true) && ($b['validUntil'] ?? null) instanceof DateTimeInterface)<div class="small text-muted" id="trw_change_until">{{ trans('lang.trw_change_until', ['date' => Shop::display($b['validUntil'], 'd M Y')]) }}</div>@endif
                     </div>
                     <div class="col-md-5 text-center">
                         <div class="trw-qr" id="trw_qr" data-qr="{{ $b['id'] }}"></div>

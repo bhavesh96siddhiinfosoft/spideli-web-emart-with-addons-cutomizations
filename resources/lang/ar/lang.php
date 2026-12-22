@@ -2268,4 +2268,6 @@ return [
     'trw_some_days' => 'بعض الأيام',
     'trw_no_city' => 'لم يتم العثور على مدينة',
     'trw_searching' => 'جارٍ البحث…',
+    'trw_valid_for' => 'صالحة لهذه الرحلة: :date الساعة :time',
+    'trw_change_until' => 'يمكن تعديلها أو إعادة حجزها حتى :date',
 ];

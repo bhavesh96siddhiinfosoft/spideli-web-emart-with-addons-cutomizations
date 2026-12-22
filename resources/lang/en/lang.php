@@ -2453,4 +2453,6 @@ return [
     'trw_some_days' => 'Some days',
     'trw_no_city' => 'No city found',
     'trw_searching' => 'Searching…',
+    'trw_valid_for' => 'Valid for this departure: :date at :time',
+    'trw_change_until' => 'Can be changed or rebooked until :date',
 ];

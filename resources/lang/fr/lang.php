@@ -2436,4 +2436,6 @@ return [
     'trw_some_days' => 'Certains jours',
     'trw_no_city' => 'Aucune ville trouvée',
     'trw_searching' => 'Recherche…',
+    'trw_valid_for' => 'Valable pour ce départ : le :date à :time',
+    'trw_change_until' => 'Modifiable ou réutilisable jusqu\'au :date',
 ];
