@@ -154,6 +154,86 @@ class TravelShop extends CommoditiesShop
         return [array_values($from), array_values($to), array_map('array_values', $pairs)];
     }
 
+    /** The section's routes on sale (approved, switched-on companies; the region's when given): [id => route + company]. */
+    public static function liveRoutes($sectionId, $regionId = null)
+    {
+        $companies = self::companies($sectionId);
+        $out = [];
+        foreach (EventShop::query('tr_routes', ['sectionId' => (string)$sectionId], 2000) as $id => $r) {
+            $c = $companies[$r['companyId'] ?? ''] ?? null;
+            if (($r['active'] ?? false) !== true || !$c || ($regionId && ($r['regionId'] ?? '') !== $regionId)
+                || self::city($r['from'] ?? '') === '' || self::city($r['to'] ?? '') === '') {
+                continue;
+            }
+            $out[$id] = $r + ['id' => $id, 'company' => $c];
+        }
+        return $out;
+    }
+
+    /**
+     * The home's route cards (user, 22 Dec: as the food and property cards): one per company route, by cities then company:
+     * [id => [from, to, fromCity, toCity, durationMin, times [H:i], everyDay, minPrice, currency, regionId, company]].
+     */
+    public static function routeCards($sectionId, $regionId = null)
+    {
+        $out = [];
+        foreach (self::liveRoutes($sectionId, $regionId) as $id => $r) {
+            $prices = [];
+            foreach ((array)($r['classes'] ?? []) as $c) {
+                if (is_array($c) && is_numeric($c['price'] ?? null)) {
+                    $prices[] = (float)$c['price'];
+                }
+            }
+            $times = [];
+            $every = true;
+            foreach ((array)($r['times'] ?? []) as $t) {
+                if (is_array($t) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', (string)($t['time'] ?? ''))) {
+                    $times[] = $t['time'];
+                    $days = (array)($t['days'] ?? []);
+                    $every = $every && (!$days || count(array_unique($days)) >= 7);
+                }
+            }
+            sort($times);
+            $out[$id] = ['id' => $id, 'from' => $r['from'], 'to' => $r['to'], 'fromCity' => self::city($r['from']), 'toCity' => self::city($r['to']),
+                'durationMin' => (int)($r['durationMin'] ?? 0), 'times' => $times, 'everyDay' => $every, 'minPrice' => $prices ? min($prices) : null,
+                'currency' => (string)($r['currency'] ?? ''), 'regionId' => (string)($r['regionId'] ?? ''), 'company' => $r['company']];
+        }
+        uasort($out, function ($a, $b) {
+            return strnatcasecmp($a['fromCity'] . '|' . $a['toCity'] . '|' . ($a['company']['name'] ?? ''), $b['fromCity'] . '|' . $b['toCity'] . '|' . ($b['company']['name'] ?? ''));
+        });
+        return $out;
+    }
+
+    /**
+     * The cities for the search boxes (user, 22 Dec: Select2 with search): side "from" or "to", matching $q in the city or in a
+     * stop of that city (place, address); "to" only where the chosen "from" goes. [['id' => city, 'text' => city, 'places' => '...']].
+     */
+    public static function placeOptions(array $routes, $side, $q = '', $from = '')
+    {
+        $side = $side === 'to' ? 'to' : 'from';
+        $q = mb_strtolower(trim((string)$q));
+        $out = [];
+        foreach ($routes as $r) {
+            if ($side === 'to' && $from !== '' && !self::same(self::city($r['from'] ?? ''), $from)) {
+                continue;
+            }
+            $p = (array)($r[$side] ?? []);
+            $city = self::city($p);
+            $stops = array_values(array_filter([trim((string)($p['place'] ?? ''))]));
+            $hay = mb_strtolower($city . ' ' . implode(' ', $stops) . ' ' . (string)($p['address'] ?? ''));
+            if ($q !== '' && mb_strpos($hay, $q) === false) {
+                continue;
+            }
+            $k = mb_strtolower($city);
+            $out[$k] = $out[$k] ?? ['id' => $city, 'text' => $city, 'places' => []];
+            foreach ($stops as $s) {
+                $out[$k]['places'][mb_strtolower($s)] = $s;
+            }
+        }
+        ksort($out, SORT_NATURAL | SORT_FLAG_CASE);
+        return array_values(array_map(function ($o) { $o['places'] = implode(' · ', array_values($o['places'])); return $o; }, array_slice($out, 0, 50, true)));
+    }
+
     /** The departure's booked map with $delta seats in one class (never below 0), every class kept. */
     public static function booked(array $dep, $key, $delta)
     {

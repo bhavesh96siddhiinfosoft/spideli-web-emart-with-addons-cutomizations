@@ -2447,4 +2447,10 @@ return [
     'trw_fee' => 'Fee',
     'trw_difference' => 'Difference',
     'trw_change_confirm' => 'Change my ticket',
+    'trw_price_from' => 'From',
+    'trw_view_departures' => 'Departures',
+    'trw_every_day' => 'Every day',
+    'trw_some_days' => 'Some days',
+    'trw_no_city' => 'No city found',
+    'trw_searching' => 'Searching…',
 ];

@@ -209,6 +209,7 @@ Route::post('carpool/requests/{id}/close', [App\Http\Controllers\CarpoolShopCont
 Route::post('carpool/requests/{id}/offers/{offerId}/accept', [App\Http\Controllers\CarpoolShopController::class, 'offerAccept'])->where(['id' => '[A-Za-z0-9_-]{1,128}', 'offerId' => '[A-Za-z0-9_-]{1,128}'])->middleware('throttle:20,1')->name('carpool.offers.accept');
 Route::post('carpool/offers/{id}/withdraw', [App\Http\Controllers\CarpoolShopController::class, 'offerWithdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.withdraw');
 // Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
+Route::get('travel/places', [App\Http\Controllers\TravelShopController::class, 'places'])->middleware('throttle:120,1')->name('trw.places');
 Route::get('travel/departure/{id}', [App\Http\Controllers\TravelShopController::class, 'departure'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('trw.departure');
 Route::post('travel/departure/{id}/book', [App\Http\Controllers\TravelShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('trw.book');
 Route::get('travel/checkout/{id}/done', [App\Http\Controllers\TravelShopController::class, 'done'])->where('id', 'trk_[0-9]+_[a-z0-9]{10}')->name('trw.checkout.done');

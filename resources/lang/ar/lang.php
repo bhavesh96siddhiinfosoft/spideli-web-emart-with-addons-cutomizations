@@ -2262,4 +2262,10 @@ return [
     'trw_fee' => 'الرسوم',
     'trw_difference' => 'الفرق',
     'trw_change_confirm' => 'تغيير تذكرتي',
+    'trw_price_from' => 'ابتداءً من',
+    'trw_view_departures' => 'الرحلات',
+    'trw_every_day' => 'كل يوم',
+    'trw_some_days' => 'بعض الأيام',
+    'trw_no_city' => 'لم يتم العثور على مدينة',
+    'trw_searching' => 'جارٍ البحث…',
 ];

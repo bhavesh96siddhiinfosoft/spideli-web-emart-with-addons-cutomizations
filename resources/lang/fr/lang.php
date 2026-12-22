@@ -2430,4 +2430,10 @@ return [
     'trw_fee' => 'Frais',
     'trw_difference' => 'Différence',
     'trw_change_confirm' => 'Modifier mon billet',
+    'trw_price_from' => 'À partir de',
+    'trw_view_departures' => 'Départs',
+    'trw_every_day' => 'Tous les jours',
+    'trw_some_days' => 'Certains jours',
+    'trw_no_city' => 'Aucune ville trouvée',
+    'trw_searching' => 'Recherche…',
 ];

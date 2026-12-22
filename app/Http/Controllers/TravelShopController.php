@@ -20,7 +20,7 @@ class TravelShopController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('auth')->except(['home', 'departure']);
+        $this->middleware('auth')->except(['home', 'departure', 'places']);
     }
 
     protected function section()
@@ -58,7 +58,7 @@ class TravelShopController extends Controller
         $section = $this->section();
         $error = null;
         $region = null;
-        $from = $to = $pairs = $rows = $banners = [];
+        $from = $to = $pairs = $rows = $banners = $cards = [];
         $today = date('Y-m-d');
         try {
             if (!$section) {
@@ -67,6 +67,7 @@ class TravelShopController extends Controller
             $user = Auth::check() ? (Shop::get('users/' . $this->customerId()) ?: null) : null;
             $region = $this->region($section, $user);
             [$from, $to, $pairs] = Shop::cities($section['id'], $region['id'] ?? null);
+            $cards = Shop::routeCards($section['id'], $region['id'] ?? null);
             $today = $this->today($region['id'] ?? '');
             $banners = EventShop::banners($section['id']);
         } catch (\Throwable $e) {
@@ -85,7 +86,28 @@ class TravelShopController extends Controller
             }
         }
         return view('home_page.travel_home', ['from' => $from, 'to' => $to, 'pairs' => $pairs, 'rows' => $rows, 'f' => $f, 'searched' => $searched, 'today' => $today,
-            'region' => $region, 'banners' => $banners, 'currencies' => $this->currencies($rows), 'error' => $error]);
+            'region' => $region, 'banners' => $banners, 'cards' => $cards, 'currencies' => $this->currencies(array_merge(array_values($rows), array_values($cards))), 'error' => $error]);
+    }
+
+    /** The search boxes' cities (Select2, user 22 Dec): JSON {results: [{id, text, places}]} for the section and region of the home. */
+    public function places(Request $request)
+    {
+        $results = [];
+        try {
+            $section = $this->section();
+            if ($section) {
+                $user = Auth::check() ? (Shop::get('users/' . $this->customerId()) ?: null) : null;
+                $region = $this->region($section, $user);
+                $rid = (string)($region['id'] ?? '');
+                $routes = \Illuminate\Support\Facades\Cache::remember('trw_routes_' . $section['id'] . '_' . $rid, 60, function () use ($section, $rid) {
+                    return Shop::liveRoutes($section['id'], $rid !== '' ? $rid : null);
+                });
+                $results = Shop::placeOptions($routes, (string)$request->query('side'), mb_substr((string)$request->query('q', ''), 0, 60), mb_substr(trim((string)$request->query('from', '')), 0, 80));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Travel places: ' . $e->getMessage());
+        }
+        return response()->json(['results' => $results]);
     }
 
     public function departure($id)
