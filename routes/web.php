@@ -208,6 +208,16 @@ Route::post('carpool/requests/{id}/offer', [App\Http\Controllers\CarpoolShopCont
 Route::post('carpool/requests/{id}/close', [App\Http\Controllers\CarpoolShopController::class, 'requestClose'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.requests.close');
 Route::post('carpool/requests/{id}/offers/{offerId}/accept', [App\Http\Controllers\CarpoolShopController::class, 'offerAccept'])->where(['id' => '[A-Za-z0-9_-]{1,128}', 'offerId' => '[A-Za-z0-9_-]{1,128}'])->middleware('throttle:20,1')->name('carpool.offers.accept');
 Route::post('carpool/offers/{id}/withdraw', [App\Http\Controllers\CarpoolShopController::class, 'offerWithdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.withdraw');
+// Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
+Route::get('travel/departure/{id}', [App\Http\Controllers\TravelShopController::class, 'departure'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('trw.departure');
+Route::post('travel/departure/{id}/book', [App\Http\Controllers\TravelShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('trw.book');
+Route::get('travel/checkout/{id}/done', [App\Http\Controllers\TravelShopController::class, 'done'])->where('id', 'trk_[0-9]+_[a-z0-9]{10}')->name('trw.checkout.done');
+Route::get('travel/checkout/{id}/failed', [App\Http\Controllers\TravelShopController::class, 'failed'])->where('id', 'trk_[0-9]+_[a-z0-9]{10}')->name('trw.checkout.failed');
+Route::get('travel/my-tickets', [App\Http\Controllers\TravelShopController::class, 'trips'])->name('trw.trips');
+Route::get('travel/my-tickets/{code}', [App\Http\Controllers\TravelShopController::class, 'trip'])->where('code', 'TRV-[A-Z0-9]{6}')->name('trw.trip');
+Route::post('travel/my-tickets/{code}/cancel', [App\Http\Controllers\TravelShopController::class, 'cancel'])->where('code', 'TRV-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('trw.cancel');
+Route::get('travel/my-tickets/{code}/change', [App\Http\Controllers\TravelShopController::class, 'moveForm'])->where('code', 'TRV-[A-Z0-9]{6}')->name('trw.move');
+Route::post('travel/my-tickets/{code}/change', [App\Http\Controllers\TravelShopController::class, 'move'])->where('code', 'TRV-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('trw.move.save');
 // Spideli Commodities (second client document, Part 2; client's answers 16 Dec): the home is HomeController ("Commodities Service")
 Route::get('commodities/item/{id}', [App\Http\Controllers\CommoditiesShopController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('com.item');
 Route::post('commodities/item/{id}/interest', [App\Http\Controllers\CommoditiesShopController::class, 'interest'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('com.interest');

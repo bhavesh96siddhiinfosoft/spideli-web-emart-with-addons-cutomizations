@@ -91,6 +91,10 @@ class HomeController extends Controller
             return app(CarpoolShopController::class)->home(request());
         }
 
+        if ($serviceType === 'Travel Service') {   // Travel (second client document, Part 3): search and book bus tickets, from the server
+            return app(TravelShopController::class)->home(request());
+        }
+
         if ($serviceType === 'Commodities Service') {   // Commodities (second client document, Part 2): its offers and needs, from the server
             return app(CommoditiesShopController::class)->home(request());
         }
