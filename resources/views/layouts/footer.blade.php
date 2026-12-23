@@ -768,6 +768,13 @@
      *
      * Setting innerHTML on a detached textarea decodes entities and executes
      * nothing - a textarea has no markup of its own. */
+    /* F82 (client, 23 Dec): the places a banner shows: its "positions" list, or its one "position" (older banners). */
+    function spideliBannerPositions(b) {
+        return (b && Array.isArray(b.positions) && b.positions.length) ? b.positions : [(b && b.position) || 'top'];
+    }
+    function spideliBannerHas(b, where) {
+        return spideliBannerPositions(b).indexOf(where) >= 0;
+    }
     /* F76 (client, 23 Dec): a banner with no link (admin "No link", or none chosen) is a plain picture, not a link to "#". */
     function spideliBannerLink(url, inner) {
         var u = String(url || '');

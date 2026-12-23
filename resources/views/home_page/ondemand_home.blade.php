@@ -155,7 +155,7 @@
                 var bannerData = banner.data();
                 var redirect_type = '';
                 var redirect_id = '';
-                if (bannerData.position == 'top') {
+                if (spideliBannerHas(bannerData, 'top')) {   // F82
                     if (bannerData.hasOwnProperty('redirect_type')) {
                         redirect_type = bannerData.redirect_type;
                         redirect_id = bannerData.redirect_id;
@@ -169,7 +169,7 @@
                 }
                 // banners at the bottom of the page (bottom, bottom_up / left / right / down)
                 homeBottomBannerCollect(bannerData);
-                if (bannerData.position == 'middle') {
+                if (spideliBannerHas(bannerData, 'middle')) {   // F82
                     if (bannerData.hasOwnProperty('redirect_type')) {
                         redirect_type = bannerData.redirect_type;
                         redirect_id = bannerData.redirect_id;

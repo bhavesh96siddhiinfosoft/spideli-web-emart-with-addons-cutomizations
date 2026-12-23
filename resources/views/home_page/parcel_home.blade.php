@@ -79,7 +79,7 @@
             var bannerData = banner.data();
             var redirect_type = '';
             var redirect_id = '';
-            if (bannerData.position == 'top') {
+            if (spideliBannerHas(bannerData, 'top')) {   // F82
                 if (bannerData.hasOwnProperty('redirect_type')) {
                     redirect_type = bannerData.redirect_type;
                     redirect_id = bannerData.redirect_id;

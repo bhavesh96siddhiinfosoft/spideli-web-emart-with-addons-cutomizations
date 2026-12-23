@@ -31,14 +31,21 @@
     /* bannerData: the banner_items document; redirectType / redirectId: the link the
      * page has already checked (undefined = take the banner's own). */
     function homeBottomBannerCollect(bannerData, redirectType, redirectId) {
-        if (!bannerData || HOME_BOTTOM_SLOTS.indexOf(bannerData.position) < 0) {
+        if (!bannerData) {
             return;
         }
-        homeBottomBanners.push({
-            position: bannerData.position,
-            photo: bannerData.web_banner || '',
-            redirect_type: redirectType !== undefined ? (redirectType || '') : (bannerData.redirect_type || ''),
-            redirect_id: redirectId !== undefined ? (redirectId || '') : (bannerData.redirect_id || '')
+        /* F82: once in each bottom slot the banner is in */
+        var slots = spideliBannerPositions(bannerData).filter(function (p) { return HOME_BOTTOM_SLOTS.indexOf(p) >= 0; });
+        if (!slots.length) {
+            return;
+        }
+        slots.forEach(function (slot) {
+            homeBottomBanners.push({
+                position: slot,
+                photo: bannerData.web_banner || '',
+                redirect_type: redirectType !== undefined ? (redirectType || '') : (bannerData.redirect_type || ''),
+                redirect_id: redirectId !== undefined ? (redirectId || '') : (bannerData.redirect_id || '')
+            });
         });
         clearTimeout(homeBottomBannerTimer);
         homeBottomBannerTimer = setTimeout(renderHomeBottomBanners, 50);

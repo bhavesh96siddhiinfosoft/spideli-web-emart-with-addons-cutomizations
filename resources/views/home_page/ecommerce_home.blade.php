@@ -298,7 +298,7 @@
                 redirect_id = '';
             }
 
-            if (bannerData.position == 'top') {
+            if (spideliBannerHas(bannerData, 'top')) {   // F82
                 position1_banners.push({
                     photo: bannerData.web_banner,
                     redirect_type,
@@ -308,7 +308,7 @@
 
             // banners at the bottom of the page (bottom, bottom_up / left / right / down)
             homeBottomBannerCollect(bannerData, redirect_type, redirect_id);
-            if (bannerData.position == 'middle') {
+            if (spideliBannerHas(bannerData, 'middle')) {   // F82
                 position2_banners.push({
                     photo: bannerData.web_banner,
                     redirect_type,
