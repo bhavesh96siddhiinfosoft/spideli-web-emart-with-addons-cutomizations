@@ -15,6 +15,8 @@
                     <input type="hidden" name="vendor_image" id="vendor_image" value="">
                 </div>
             </div>
+            {{-- The provider's subscription plans, so a customer looking at a service sees them (user, 23 Dec) --}}
+            <div class="mt-4">@include('provider_subscription.plans_block')</div>
             <div class="py-2 mb-3 rental-detailed-ratings-and-reviews mt-5">
                 <div class="row">
                     <div class="rental-review col-md-8">
@@ -433,6 +435,7 @@
             $(".provider_url").attr("href", url);
             $(".provider_name").html('<a href="' + url + '">' + serviceData.authorName + '</a>');
             spideliMarkAccount('.provider_name', serviceData.author);   // F33
+            spideliProviderPlans(serviceData.author).catch(function (e) { console.error('provider plans', e); });
             var view_product_details = "{{ route('service', ':id')}}";
             view_product_details = view_product_details.replace(':id', serviceData.id);
             html = html + '<div class="col-md-6 rent-cardet-left">';
