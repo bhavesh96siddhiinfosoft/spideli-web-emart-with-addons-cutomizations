@@ -2459,4 +2459,7 @@ return [
     'provider_sub_low_balance' => 'Your wallet balance is too low for this plan. Add money to your wallet first.',
     'provider_sub_open_wallet' => 'Open my wallet',
     'provider_sub_no_method' => 'No payment method is available for this plan right now.',
+    'store_subscription_held' => 'You already have this plan. Nothing was taken from your wallet.',
+    'store_subscription_refresh' => 'This plan has changed or is no longer sold. Nothing was taken. Refresh the page to see the current plans.',
+    'store_subscription_no_answer' => 'We did not get an answer. Refresh the page to check your plan and your wallet before trying again.',
 ];

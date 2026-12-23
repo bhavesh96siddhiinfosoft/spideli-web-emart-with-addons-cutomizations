@@ -2442,4 +2442,7 @@ return [
     'provider_sub_low_balance' => 'Le solde de votre portefeuille est insuffisant pour ce plan. Ajoutez d\'abord de l\'argent à votre portefeuille.',
     'provider_sub_open_wallet' => 'Ouvrir mon portefeuille',
     'provider_sub_no_method' => 'Aucun moyen de paiement n\'est disponible pour ce plan pour le moment.',
+    'store_subscription_held' => 'Vous avez déjà ce forfait. Rien n\'a été prélevé sur votre portefeuille.',
+    'store_subscription_refresh' => 'Ce forfait a changé ou n\'est plus vendu. Rien n\'a été prélevé. Actualisez la page pour voir les forfaits actuels.',
+    'store_subscription_no_answer' => 'Nous n\'avons pas reçu de réponse. Actualisez la page pour vérifier votre forfait et votre portefeuille avant de réessayer.',
 ];

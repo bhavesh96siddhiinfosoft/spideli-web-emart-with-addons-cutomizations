@@ -3525,132 +3525,29 @@
         } catch (e) {}
     }
 
-    /* Document 1: "The application's commission must also be deducted from
-     * this service." The customer pays the store's price and the platform's
-     * cut comes OUT of it - unlike a product, where the commission is added on
-     * top of the vendor's price.
+    /* Buys a store's plan from the wallet, ON THE SERVER (App\Services\StoreSubscription, 23 Dec): it reads the
+     * plan, the price and the commission again, and in one transaction debits the customer, pays the store its share
+     * and writes the subscription and the payment. The commission comes out of the price (Document 1).
      *
-     * The store's own rate when it has one, otherwise the section's, and
-     * nothing at all when commission is switched off. */
-    async function storePlanCommission(vendor, price) {
-        var settings = localStorage.getItem('adminCommissionSettings');
-        if (!settings) {
-            return 0;
-        }
-
-        try {
-            settings = JSON.parse(settings);
-        } catch (e) {
-            return 0;
-        }
-
-        if (!settings || settings.enable !== true) {
-            return 0;
-        }
-
-        var rate = (vendor && vendor.adminCommission) ? vendor.adminCommission : settings;
-        var amount = parseFloat(rate.commission) || 0;
-        var commission = (rate.type === 'percentage') ? (price * amount / 100) : amount;
-
-        /* Never more than the price itself - a fixed cut larger than a cheap
-         * plan would otherwise hand the store a negative earning. */
-        return Math.min(Math.max(commission, 0), price);
-    }
-
-    /* One Firestore transaction for the whole purchase. The balance is re-read
-     * inside it and the purchase rejected if it moved, so a double click or a
-     * second tab cannot pay twice.
-     *
-     * Four writes, all or none:
-     *   users/{customerId}            the debit, and NOTHING else
-     *   wallet/{new}                  the customer's own ledger line
-     *   vendor_subscriptions/{new}    the Subscribers tab in both panels
-     *   vendor_subscription_payments  the Payments tab in both panels
-     *
-     * The customer document gets the debit and no more. subscriptionPlanId and
-     * its neighbours belong to the PLATFORM's own plan; a store plan must
-     * never overwrite them, or a bakery's bread plan would silently replace
-     * someone's order-history plan. */
+     * Throws an Error whose message is the server's code: INSUFFICIENT, PRICE_CHANGED, GONE, HELD, OWN or FAILED. */
     async function purchaseStorePlanFromWallet(plan, vendor) {
-        var price = parseFloat(plan.price || 0) || 0;
-        var walletId = database.collection('tmp').doc().id;
-        var subscriptionId = database.collection('tmp').doc().id;
-        var paymentId = database.collection('tmp').doc().id;
-        var commission = await storePlanCommission(vendor, price);
-
-        await database.runTransaction(async function (tx) {
-            var userRef = database.collection('users').doc(cuser_id);
-            var snapshot = await tx.get(userRef);
-            var user = snapshot.exists ? snapshot.data() : {};
-
-            var balance = parseFloat(user.wallet_amount || 0) || 0;
-            if (balance < price) {
-                throw new Error('INSUFFICIENT');
-            }
-
-            tx.update(userRef, { 'wallet_amount': balance - price });
-
-            var expiry = null;
-            if (String(plan.expiryDay) !== '-1') {
-                var expiryDate = new Date();
-                expiryDate.setDate(expiryDate.getDate() + (parseInt(plan.expiryDay, 10) || 0));
-                expiry = firebase.firestore.Timestamp.fromDate(expiryDate);
-            }
-
-            tx.set(database.collection('wallet').doc(walletId), {
-                'id': walletId,
-                'amount': price,
-                'date': firebase.firestore.FieldValue.serverTimestamp(),
-                'isTopUp': false,
-                'note': 'Store subscription purchase',
-                'payment_method': 'Wallet',
-                'payment_status': 'success',
-                'transactionUser': 'user',
-                'user_id': cuser_id
-            });
-
-            tx.set(database.collection('vendor_subscriptions').doc(subscriptionId), {
-                'id': subscriptionId,
-                'planId': plan.id,
-                'vendorID': plan.vendorID,
-                'customerId': cuser_id,
-                /* A snapshot, not a reference: a store renaming or deleting a
-                 * plan must not change what an existing subscriber is shown.
-                 * The store panel reads subscription.plan.title for exactly
-                 * this reason. */
-                'plan': plan,
-                'startDate': firebase.firestore.Timestamp.fromDate(new Date()),
-                'expiryDate': expiry,
-                'status': 'active',
-                'createdAt': firebase.firestore.FieldValue.serverTimestamp()
-            });
-
-            tx.set(database.collection('vendor_subscription_payments').doc(paymentId), {
-                'id': paymentId,
-                'planId': plan.id,
-                'vendorID': plan.vendorID,
-                'customerId': cuser_id,
-                'amount': price,
-                /* Recorded on the payment, never re-derived: the platform
-                 * changing its cut must not rewrite what an older payment
-                 * earned. */
-                'adminCommission': commission,
-                'vendorEarning': price - commission,
-                'payment_method': 'Wallet',
-                'createdAt': firebase.firestore.FieldValue.serverTimestamp()
-            });
+        var answer = await $.ajax({
+            url: "{{ route('store-subscription.buy', ':id') }}".replace(':id', encodeURIComponent(plan.id)),
+            method: 'POST',
+            dataType: 'json',
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            data: { price: parseFloat(plan.price || 0) || 0 }
         });
-
-        /* After the transaction, never inside it: the money is committed and
-         * an email that fails must not roll anything back or look like a
-         * failed purchase. */
-        var expiryDate = null;
-        if (String(plan.expiryDay) !== '-1') {
-            expiryDate = new Date();
-            expiryDate.setDate(expiryDate.getDate() + (parseInt(plan.expiryDay, 10) || 0));
+        if (!answer || answer.ok !== true) {
+            throw new Error((answer && answer.code) || 'FAILED');
         }
 
-        await sendSubscriptionMail(await storeSubscriptionMailDetails(plan, vendor, expiryDate));
+        /* The money is committed: an email that fails must not look like a failed purchase. */
+        try {
+            await sendSubscriptionMail(await storeSubscriptionMailDetails(plan, vendor, answer.expiry ? new Date(answer.expiry) : null));
+        } catch (e) {
+            console.error('subscription email', e);
+        }
     }
 
     /* Finishes a purchase the customer started before topping up.
@@ -3709,6 +3606,11 @@
             if (err && err.message === 'INSUFFICIENT') {
                 clearStoreSubscriptionIntent();
                 return { status: 'insufficient', plan: null };
+            }
+            var known = { PRICE_CHANGED: 'price_changed', GONE: 'gone', HELD: 'held', OWN: 'own' }[err && err.message];
+            if (known) {
+                clearStoreSubscriptionIntent();
+                return { status: known, plan: null };
             }
 
             console.error('pending subscription could not be completed', err);

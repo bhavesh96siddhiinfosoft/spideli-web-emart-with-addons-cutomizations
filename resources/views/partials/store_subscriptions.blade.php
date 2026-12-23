@@ -312,12 +312,16 @@
             await loadStoreSubscriptionWallet();
             redrawStorePlanCards();
         } catch (err) {
-            showStoreSubscriptionStatus(
-                err && err.message === 'INSUFFICIENT'
-                    ? "{{ trans('lang.subscription_failed_balance') }}"
-                    : "{{ trans('lang.subscription_failed') }}",
-                true
-            );
+            var reasons = {
+                INSUFFICIENT: @json(trans('lang.subscription_failed_balance')),
+                PRICE_CHANGED: @json(trans('lang.store_subscription_refresh')),
+                GONE: @json(trans('lang.store_subscription_refresh')),
+                HELD: @json(trans('lang.store_subscription_held')),
+                OWN: @json(trans('lang.provider_sub_own_plan')),
+                FAILED: @json(trans('lang.subscription_failed'))
+            };
+            /* no answer from the server: the purchase may have gone through, so never say that nothing was taken */
+            showStoreSubscriptionStatus(reasons[err && err.message] || @json(trans('lang.store_subscription_no_answer')), true);
             $('.store-subscribe-btn').prop('disabled', false);
         }
 

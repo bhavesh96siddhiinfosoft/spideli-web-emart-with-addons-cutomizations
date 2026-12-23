@@ -125,6 +125,10 @@ foreach ($cityToCountry as $key => $value) {
                     message = "{{ trans('lang.store_subscription_price_changed') }}";
                 } else if (result.status === 'gone') {
                     message = "{{ trans('lang.store_subscription_unavailable') }}";
+                } else if (result.status === 'held') {
+                    message = @json(trans('lang.store_subscription_held'));
+                } else if (result.status === 'own') {
+                    message = @json(trans('lang.provider_sub_own_plan'));
                 } else if (result.status === 'insufficient' || result.status === 'failed') {
                     message = "{{ trans('lang.store_subscription_not_completed') }}";
                 }
