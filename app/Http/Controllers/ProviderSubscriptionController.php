@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
  * #114: a signed-in client buys a provider's plan (App\Services\ProviderSubscription).
  *  - GET  /provider-subscription/{planId}            the plan, the price and the payment methods;
  *  - POST /provider-subscription/{planId}            pays: by wallet at once, otherwise starts the gateway;
+ *  - POST /provider-subscription/{planId}/wallet     the plan cards of the site: pays by wallet, answers JSON;
  *  - GET  /provider-subscription/checkout/{id}/done  the gateway's success page: completes the subscription;
  *  - GET  /provider-subscription/checkout/{id}/failed the gateway's failure page.
  * Every checkout is read back for the signed-in client only.
@@ -27,6 +28,9 @@ class ProviderSubscriptionController extends Controller
     {
         try {
             $offer = ProviderSubscription::offer($planId);
+            if ($held = ProviderSubscription::held('provider_subscriptions', 'providerId', $offer['providerId'], $this->customerId())) {
+                return $this->result(false, $held['until'] ? trans('lang.subscription_other_until', ['date' => $held['until']->format('d M Y')]) : trans('lang.subscription_other_never'));
+            }
             $methods = ProviderSubscription::methods($offer);
             $customer = ProviderSubscription::get('users/' . $this->customerId()) ?: [];
         } catch (\Throwable $e) {
@@ -58,6 +62,37 @@ class ProviderSubscriptionController extends Controller
             return redirect()->route('provider-subscription.show', $planId)->with('provider_sub_error', $this->message($e, 'provider_sub_failed'));
         }
         return $this->success($done);
+    }
+
+    /** Same answer as store-subscription.buy: {ok, expiry} or {ok: false, code}. */
+    public function buyWithWallet(Request $request, $planId)
+    {
+        $customerId = $this->customerId();
+        $no = function ($code) { return response()->json(['ok' => false, 'code' => $code]); };
+        try {
+            $offer = ProviderSubscription::offer($planId);
+        } catch (\Throwable $e) {
+            return $no($e instanceof \RuntimeException ? 'GONE' : 'FAILED');
+        }
+        $shown = $request->input('price');
+        if (!is_numeric($shown) || abs((float)$shown - (float)$offer['plan']['price']) > 0.001) {
+            return $no('PRICE_CHANGED');
+        }
+        $id = null;
+        try {
+            $id = ProviderSubscription::checkout($planId, $customerId, 'wallet')['checkoutId'];
+            $done = ProviderSubscription::complete($id, $customerId);
+        } catch (\Throwable $e) {
+            if ($id) {
+                ProviderSubscription::failCheckout($id, $customerId, $e->getMessage());
+            }
+            $codes = [trans('lang.store_subscription_held') => 'HELD', trans('lang.provider_sub_own_plan') => 'OWN', trans('lang.provider_sub_insufficient') => 'INSUFFICIENT'];
+            if (!isset($codes[$e->getMessage()])) {
+                Log::error('Provider subscription by wallet: ' . $e->getMessage());
+            }
+            return $no($codes[$e->getMessage()] ?? 'FAILED');
+        }
+        return response()->json(['ok' => true, 'subscriptionId' => $done['subscriptionId'], 'expiry' => $done['expiryDate']->format(DATE_ATOM), 'sellerName' => $offer['providerName']]);
     }
 
     public function done(Request $request, $id)

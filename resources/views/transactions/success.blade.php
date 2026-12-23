@@ -120,7 +120,7 @@ foreach ($cityToCountry as $key => $value) {
 
                 var message = '';
                 if (result.status === 'bought') {
-                    message = "{{ trans('lang.store_subscription_purchased') }}";
+                    message = result.provider ? @json(trans('lang.provider_sub_purchased')) : @json(trans('lang.store_subscription_purchased'));
                 } else if (result.status === 'price_changed') {
                     message = "{{ trans('lang.store_subscription_price_changed') }}";
                 } else if (result.status === 'gone') {

@@ -80,24 +80,16 @@ class StoreSubscription extends ProviderSubscription
             if (!$customer || !$storeNow) {
                 throw $back('FAILED');
             }
-            // read inside the transaction, so a double click or a second tab cannot buy the same plan twice
-            $held = $http->post(self::base() . ':runQuery', ['transaction' => $tx, 'structuredQuery' => [
-                'from' => [['collectionId' => 'vendor_subscriptions']],
-                'where' => ['compositeFilter' => ['op' => 'AND', 'filters' => [
-                    ['fieldFilter' => ['field' => ['fieldPath' => 'customerId'], 'op' => 'EQUAL', 'value' => ['stringValue' => (string)$customerId]]],
-                    ['fieldFilter' => ['field' => ['fieldPath' => 'planId'], 'op' => 'EQUAL', 'value' => ['stringValue' => (string)$planId]]],
-                ]]],
-            ]]);
-            if (!$held->successful()) {
+            // one active plan per store (user, 23 Dec), read inside the transaction: a double click or a second tab cannot buy two
+            try {
+                $held = self::held('vendor_subscriptions', 'vendorID', $storeId, $customerId, $tx);
+            } catch (\RuntimeException $e) {
                 throw $back('FAILED');
             }
-            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-            foreach ((array)$held->json() as $row) {
-                $s = empty($row['document']) ? null : self::fields($row['document']);
-                if ($s && ($s['status'] ?? 'active') !== 'cancelled' && (!(($s['expiryDate'] ?? null) instanceof \DateTimeInterface) || $s['expiryDate'] > $now)) {
-                    throw $back('HELD');
-                }
+            if ($held) {
+                throw $back('HELD');
             }
+            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
             $balance = self::number($customer['wallet_amount'] ?? 0);
             if ($balance + 0.0001 < $amount) {
                 throw $back('INSUFFICIENT');

@@ -3483,7 +3483,8 @@
         try {
             localStorage.setItem(STORE_SUBSCRIPTION_INTENT, JSON.stringify({
                 planId: plan.id,
-                vendorID: plan.vendorID,
+                kind: plan.vendorID ? 'store' : 'provider',   // whose plan: a store's or a service provider's
+                vendorID: plan.vendorID || '',
                 /* Kept only to notice a price change on the way back. The
                  * charge itself is always taken from the plan as it reads at
                  * that moment, never from this. */
@@ -3531,8 +3532,19 @@
      *
      * Throws an Error whose message is the server's code: INSUFFICIENT, PRICE_CHANGED, GONE, HELD, OWN or FAILED. */
     async function purchaseStorePlanFromWallet(plan, vendor) {
+        var answer = await buyPlanOnServer("{{ route('store-subscription.buy', ':id') }}", plan);
+        await mailPlanPurchase(plan, vendor, answer, null);
+    }
+
+    /* The same for a service provider's plan (#114, ProviderSubscriptionController::buyWithWallet). */
+    async function purchaseProviderPlanFromWallet(plan) {
+        var answer = await buyPlanOnServer("{{ route('provider-subscription.wallet', ':id') }}", plan);
+        await mailPlanPurchase(plan, { title: answer.sellerName || '', regionId: plan.regionId }, answer, @json(trans('lang.provider_sub_plans_from')));
+    }
+
+    async function buyPlanOnServer(url, plan) {
         var answer = await $.ajax({
-            url: "{{ route('store-subscription.buy', ':id') }}".replace(':id', encodeURIComponent(plan.id)),
+            url: url.replace(':id', encodeURIComponent(plan.id)),
             method: 'POST',
             dataType: 'json',
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
@@ -3541,10 +3553,17 @@
         if (!answer || answer.ok !== true) {
             throw new Error((answer && answer.code) || 'FAILED');
         }
+        return answer;
+    }
 
-        /* The money is committed: an email that fails must not look like a failed purchase. */
+    /* The money is committed: an email that fails must not look like a failed purchase. */
+    async function mailPlanPurchase(plan, seller, answer, planType) {
         try {
-            await sendSubscriptionMail(await storeSubscriptionMailDetails(plan, vendor, answer.expiry ? new Date(answer.expiry) : null));
+            var details = await storeSubscriptionMailDetails(plan, seller, answer.expiry ? new Date(answer.expiry) : null);
+            if (planType) {
+                details.planType = planType;
+            }
+            await sendSubscriptionMail(details);
         } catch (e) {
             console.error('subscription email', e);
         }
@@ -3567,7 +3586,8 @@
         }
 
         try {
-            var planDoc = await database.collection('vendor_subscription_plans')
+            var ofProvider = intent.kind === 'provider';
+            var planDoc = await database.collection(ofProvider ? 'provider_subscription_plans' : 'vendor_subscription_plans')
                 .doc(intent.planId).get();
 
             if (!planDoc.exists) {
@@ -3589,16 +3609,20 @@
                 return { status: 'price_changed', plan: plan };
             }
 
-            var vendor = null;
-            var vendorDoc = await database.collection('vendors').doc(plan.vendorID).get();
-            if (vendorDoc.exists) {
-                vendor = vendorDoc.data();
-            }
+            if (ofProvider) {
+                await purchaseProviderPlanFromWallet(plan);
+            } else {
+                var vendor = null;
+                var vendorDoc = await database.collection('vendors').doc(plan.vendorID).get();
+                if (vendorDoc.exists) {
+                    vendor = vendorDoc.data();
+                }
 
-            await purchaseStorePlanFromWallet(plan, vendor);
+                await purchaseStorePlanFromWallet(plan, vendor);
+            }
             clearStoreSubscriptionIntent();
 
-            return { status: 'bought', plan: plan };
+            return { status: 'bought', plan: plan, provider: ofProvider };
         } catch (err) {
             /* Left in place on a failure that is not about money, so the
              * customer can try again. An insufficient balance means the

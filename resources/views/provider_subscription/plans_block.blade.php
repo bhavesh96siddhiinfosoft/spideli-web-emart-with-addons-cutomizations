@@ -1,40 +1,46 @@
-{{-- #114: the subscription plans a provider sells (provider_subscription_plans, enabled), each with Subscribe -> the purchase page
-     (/provider-subscription/{planId}, server). On the provider's page and, since 23 Dec (user), on the page of their services.
-     Hidden when there are none. The page calls spideliProviderPlans(providerId) once the layout's footer is loaded. --}}
+{{-- #114: the subscription plans a provider sells (provider_subscription_plans, enabled), on the provider's page and on the page of
+     their services. Since 23 Dec (user) the same layout and flow as a store's plans (partials/store_subscriptions): the wallet buys at
+     once, any other method goes through the wallet top-up, one active plan per provider. Hidden when there are none.
+     The page calls spideliProviderPlans(providerId) once the layout's footer is loaded. --}}
 <div id="provider-plans" class="mb-4" style="display:none;">
-    <h5 class="font-weight-bold mb-1">{{ trans('lang.provider_sub_plans_heading') }}</h5>
-    <p class="text-muted small mb-3">{{ trans('lang.provider_sub_plans_intro') }}</p>
-    <div id="provider-plans-list" class="row"></div>
+    <div class="bg-white rounded shadow-sm p-3">
+        <h5 class="font-weight-bold mb-1">{{ trans('lang.provider_sub_plans_from') }}</h5>
+        <p class="text-muted small mb-3">{{ trans('lang.provider_sub_plans_from_intro') }}</p>
+        <div id="provider-plans-status" class="alert" style="display:none;"></div>
+        <div id="provider-plans-current" class="mb-3" style="display:none;">
+            <div class="p-3 rounded border">
+                <h6 class="font-weight-bold mb-1">{{ trans('lang.provider_sub_plan_current') }}</h6>
+                <div id="provider-plans-current-list"></div>
+            </div>
+        </div>
+        <div id="provider-plans-list" class="row"></div>
+    </div>
 </div>
+@include('partials.plan_card')
 <script type="text/javascript">
-    /* Text from Firestore is always escaped. */
-    function spdPlanEsc(value) {
-        return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    var spdPlans = {providerId: '', list: [], held: {list: [], until: null}, wallet: 0};
+
+    async function spdPlansCustomer() {
+        var both = await Promise.all([spideliPlanSubscriptions('provider_subscriptions', 'providerId', spdPlans.providerId), spideliPlanWallet()]);
+        spdPlans.held = both[0];
+        spdPlans.wallet = both[1];
     }
 
-    /* The price as the purchase page charges it: in the currency of the plan's region, whatever the visitor's region is. */
-    function spdPlanPrice(plan, currency) {
-        var amount = (parseFloat(plan.price) || 0).toFixed(parseInt((currency || {}).decimal_degits, 10) || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-        var symbol = (currency || {}).symbol || '';
-        return (currency || {}).symbolAtRight ? amount + ' ' + symbol : symbol + amount;
+    /* The price in the currency of the plan's region, as it is charged. */
+    function spdPlanPrice(plan) {
+        return formatCurrency(parseFloat(plan.price || 0) || 0, plan.spdCurrency);
     }
 
-    function buildProviderPlanCard(plan, currency) {
-        var period = String(plan.expiryDay) === '365' ? @json(trans('lang.provider_sub_per_year')) : @json(trans('lang.provider_sub_per_month'));
-        var points = (Array.isArray(plan.plan_points) ? plan.plan_points : []).filter(function (p) { return String(p || '').trim() !== ''; });
-        var html = '<div class="col-lg-4 col-md-6 mb-3"><div class="border rounded p-3 h-100 d-flex flex-column">';
-        html += '<h6 class="font-weight-bold mb-1">' + spdPlanEsc(plan.title) + '</h6>';
-        html += '<div class="mb-2"><span class="h5 font-weight-bold">' + spdPlanEsc(spdPlanPrice(plan, currency)) + '</span> <span class="text-muted small">' + spdPlanEsc(period) + '</span></div>';
-        if (plan.description) {
-            html += '<p class="small text-muted mb-2" style="white-space:pre-wrap">' + spdPlanEsc(plan.description) + '</p>';
-        }
-        if (points.length) {
-            html += '<ul class="small pl-3 mb-2">' + points.map(function (p) { return '<li>' + spdPlanEsc(p) + '</li>'; }).join('') + '</ul>';
-        }
-        var url = "{{ route('provider-subscription.show', 'PLANID00') }}".replace('PLANID00', encodeURIComponent(plan.id));
-        html += '<a class="btn btn-primary btn-sm mt-auto" href="' + url + '">' + spdPlanEsc(@json(trans('lang.provider_sub_subscribe'))) + '</a>';
-        return html + '</div></div>';
+    function spdPlansDraw() {
+        $('#provider-plans-current-list').html(spideliHeldPlansHtml(spdPlans.held));
+        $('#provider-plans-current').toggle(spdPlans.held.list.length > 0);
+        $('#provider-plans-list').html(spdPlans.list.map(function (plan) {
+            return spideliPlanCard({plan: plan, priceText: spdPlanPrice(plan), wallet: spdPlans.wallet, held: spdPlans.held, buyClass: 'provider-subscribe-btn', topupClass: 'provider-topup-btn'});
+        }).join(''));
+    }
+
+    function spdPlansStatus(message, isError) {
+        $('#provider-plans-status').text(message).removeClass('alert-success alert-danger').addClass(isError ? 'alert-danger' : 'alert-success').show();
     }
 
     async function spideliProviderPlans(providerId) {
@@ -48,11 +54,44 @@
             return;
         }
         plans.sort(function (a, b) { return (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0); });
-        var cards = await Promise.all(plans.map(async function (plan) {
-            var currency = await recordCurrencyRef(plan.regionId).get();
-            return buildProviderPlanCard(plan, currency.docs.length ? currency.docs[0].data() : null);
-        }));
-        $('#provider-plans-list').html(cards.join(''));
+        spdPlans.providerId = providerId;
+        spdPlans.list = plans;
+        await Promise.all([spdPlansCustomer()].concat(plans.map(async function (plan) {
+            plan.expiryDay = String(plan.expiryDay) === '365' ? '365' : '30';   // as the server charges it
+            plan.spdCurrency = (await getCurrencyForStore({regionId: plan.regionId})) || {};
+        })));
+        spdPlansDraw();
         $('#provider-plans').show();
     }
+
+    /* A native listener: this script runs before the footer loads jQuery. */
+    document.addEventListener('click', async function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('.provider-subscribe-btn, .provider-topup-btn') : null;
+        var plan = button && spdPlans.list.find(function (p) { return p.id === button.getAttribute('data-id'); });
+        if (!plan || spdPlans.held.list.length) {
+            return;
+        }
+        if (button.classList.contains('provider-topup-btn')) {
+            spideliPlanTopUp(plan, spdPlans.wallet);
+            return;
+        }
+        if (!window.confirm(@json(trans('lang.subscription_confirm')).replace(':plan', function () { return plan.title || ''; }).replace(':price', function () { return spdPlanPrice(plan); }))) {
+            return;
+        }
+        $('.provider-subscribe-btn').prop('disabled', true);
+        jQuery('#overlay').show();
+        try {
+            await purchaseProviderPlanFromWallet(plan);
+            spdPlansStatus(@json(trans('lang.provider_sub_purchased')), false);
+        } catch (err) {
+            spdPlansStatus(spideliPlanRefusal(err), true);
+        }
+        try {
+            await spdPlansCustomer();   // the plan and the balance as they are now, bought or not
+            spdPlansDraw();
+        } catch (e) {
+            console.error('provider plans', e);
+        }
+        jQuery('#overlay').hide();
+    });
 </script>

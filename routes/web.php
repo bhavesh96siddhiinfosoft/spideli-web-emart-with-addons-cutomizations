@@ -239,6 +239,7 @@ Route::get('commodities/deal/checkout/{id}/failed', [App\Http\Controllers\Commod
 Route::post('store-subscription/{planId}', [App\Http\Controllers\StoreSubscriptionController::class, 'buy'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('store-subscription.buy');
 Route::get('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'show'])->where('planId', '[A-Za-z0-9_-]{8,64}')->name('provider-subscription.show');
 Route::post('provider-subscription/{planId}', [App\Http\Controllers\ProviderSubscriptionController::class, 'pay'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.pay');
+Route::post('provider-subscription/{planId}/wallet', [App\Http\Controllers\ProviderSubscriptionController::class, 'buyWithWallet'])->where('planId', '[A-Za-z0-9_-]{8,64}')->middleware('throttle:20,1')->name('provider-subscription.wallet');
 Route::get('provider-subscription/checkout/{id}/done', [App\Http\Controllers\ProviderSubscriptionController::class, 'done'])->where('id', 'psc_[0-9]+_[a-z0-9]{10}')->name('provider-subscription.done');
 Route::get('provider-subscription/checkout/{id}/failed', [App\Http\Controllers\ProviderSubscriptionController::class, 'failed'])->where('id', 'psc_[0-9]+_[a-z0-9]{10}')->name('provider-subscription.failed');
 Route::get('failed', [CheckoutController::class, 'failed'])->name('failed');

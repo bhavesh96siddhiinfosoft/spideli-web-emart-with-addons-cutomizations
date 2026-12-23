@@ -130,6 +130,9 @@ class ProviderSubscription extends FinanceTopup
         if ($customerId === $offer['providerId']) {
             throw new \RuntimeException(trans('lang.provider_sub_own_plan'));
         }
+        if (self::held('provider_subscriptions', 'providerId', $offer['providerId'], $customerId)) {
+            throw new \RuntimeException(trans('lang.store_subscription_held'));   // one active plan per provider (user, 23 Dec)
+        }
         $id = 'psc_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
         $c = $offer['commission'];
         $snapshot = $offer['plan'];
@@ -221,7 +224,7 @@ class ProviderSubscription extends FinanceTopup
         } elseif (time() - (($c['createdAt'] ?? null) instanceof \DateTimeInterface ? $c['createdAt']->getTimestamp() : 0) > self::CHECKOUT_MAX_AGE) {
             throw new \RuntimeException(trans('lang.provider_sub_expired'));
         }
-        $start = self::startFor((string)$c['customerId'], (string)$c['planId']);
+        $start = self::startFor((string)$c['customerId'], (string)$c['providerId']);
         $expiry = $start->modify('+' . (int)$c['days'] . ' days');
         $http = self::http();
         $d = self::decimals($cur);
@@ -252,6 +255,12 @@ class ProviderSubscription extends FinanceTopup
             $provider = $docs['users/' . $c['providerId']] ?? null;
             if (!$customer || !$provider) {
                 throw new \RuntimeException(trans('lang.provider_sub_unavailable'));
+            }
+            // read inside the transaction: two tabs cannot buy two plans. A gateway payment already taken is honoured
+            // instead: it starts when the current plan ends (startFor).
+            if ($byWallet && self::held('provider_subscriptions', 'providerId', (string)$c['providerId'], (string)$c['customerId'], $tx)) {
+                $http->post(self::base() . ':rollback', ['transaction' => $tx]);
+                throw new \RuntimeException(trans('lang.store_subscription_held'));
             }
             $earning = round((float)$c['providerEarning'], $d);
             $writes = [];
@@ -313,29 +322,44 @@ class ProviderSubscription extends FinanceTopup
         throw new \RuntimeException(trans('lang.provider_sub_failed'));
     }
 
-    /** A renewal starts when the client's current subscription to the same plan ends, so no paid day is lost. */
-    protected static function startFor($customerId, $planId)
+    /** A plan paid at a gateway while another one of this provider is active starts when that one ends. */
+    protected static function startFor($customerId, $providerId)
     {
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $r = self::http()->post(self::base() . ':runQuery', ['structuredQuery' => [
-            'from' => [['collectionId' => 'provider_subscriptions']],
-            'where' => ['compositeFilter' => ['op' => 'AND', 'filters' => [
-                ['fieldFilter' => ['field' => ['fieldPath' => 'customerId'], 'op' => 'EQUAL', 'value' => ['stringValue' => $customerId]]],
-                ['fieldFilter' => ['field' => ['fieldPath' => 'planId'], 'op' => 'EQUAL', 'value' => ['stringValue' => $planId]]],
-            ]]],
+        $held = self::held('provider_subscriptions', 'providerId', $providerId, $customerId);
+        return $held && $held['until'] ? $held['until'] : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    /**
+     * The customer's active plan(s) with one seller: ['until' => the last end, or null when one never ends], or null when
+     * there is none. $collection / $sellerField: provider_subscriptions / providerId, vendor_subscriptions / vendorID.
+     */
+    public static function held($collection, $sellerField, $sellerId, $customerId, $tx = null)
+    {
+        $equal = function ($field, $value) {
+            return ['fieldFilter' => ['field' => ['fieldPath' => $field], 'op' => 'EQUAL', 'value' => ['stringValue' => (string)$value]]];
+        };
+        $r = self::http()->post(self::base() . ':runQuery', ($tx ? ['transaction' => $tx] : []) + ['structuredQuery' => [
+            'from' => [['collectionId' => $collection]],
+            'where' => ['compositeFilter' => ['op' => 'AND', 'filters' => [$equal('customerId', $customerId), $equal($sellerField, $sellerId)]]],
         ]]);
-        $latest = $now;
+        if (!$r->successful()) {
+            throw new \RuntimeException(trans('lang.provider_sub_failed'));   // unknown is not "none"
+        }
+        $utc = new \DateTimeZone('UTC');
+        $now = new \DateTimeImmutable('now', $utc);
+        $held = null;
         foreach ((array)$r->json() as $row) {
-            if (empty($row['document'])) {
+            $s = empty($row['document']) ? null : self::fields($row['document']);
+            if (!$s || ($s['status'] ?? 'active') === 'cancelled') {
                 continue;
             }
-            $s = self::fields($row['document']);
-            $end = $s['expiryDate'] ?? null;
-            if (($s['status'] ?? 'active') !== 'cancelled' && $end instanceof \DateTimeImmutable && $end > $latest) {
-                $latest = $end->setTimezone(new \DateTimeZone('UTC'));
+            $end = ($s['expiryDate'] ?? null) instanceof \DateTimeImmutable ? $s['expiryDate']->setTimezone($utc) : null;
+            if ($end && $end <= $now) {
+                continue;
             }
+            $held = ['until' => !$end || ($held && $held['until'] === null) ? null : ($held ? max($held['until'], $end) : $end)];
         }
-        return $latest;
+        return $held;
     }
 
     /** A wallet_amount as stored (number, or a number in a string on older documents). */

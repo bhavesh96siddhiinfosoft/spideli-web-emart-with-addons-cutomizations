@@ -27,8 +27,7 @@
         <div id="store_subscription_current" class="mb-3" style="display:none;">
             <div class="p-3 rounded border">
                 <h6 class="font-weight-bold mb-1">{{ trans('lang.store_subscription_current') }}</h6>
-                <p class="mb-0" id="store_subscription_current_name"></p>
-                <p class="mb-0 small" id="store_subscription_current_expiry"></p>
+                <div id="store_subscription_current_list"></div>
             </div>
         </div>
 
@@ -36,12 +35,13 @@
     </div>
 </div>
 
+@include('partials.plan_card')
 <script type="text/javascript">
     /* The store whose page this is, its plans, and what the customer already
      * holds from it. Read once on load. */
     var storeSubscriptionPlans = {};
     var storeSubscriptionCurrency = null;
-    var storeSubscriptionHeld = null;
+    var storeSubscriptionHeld = {list: [], until: null};   // the customer's active plans with this store
     var storeSubscriptionVendor = null;
     var storeSubscriptionWallet = 0;
 
@@ -105,165 +105,23 @@
     }
 
     async function loadStoreSubscriptionWallet() {
-        storeSubscriptionWallet = 0;
-
-        if (cuser_id == '') {
-            return;
-        }
-
-        var snapshot = await database.collection('users').doc(cuser_id).get();
-        var user = snapshot.exists ? snapshot.data() : null;
-        storeSubscriptionWallet = parseFloat((user && user.wallet_amount) || 0) || 0;
+        storeSubscriptionWallet = await spideliPlanWallet();
     }
 
-    /* What this customer already holds FROM THIS STORE. A cancelled or expired
-     * one does not count as held - it is offered again instead. */
     async function loadHeldStoreSubscription(vendorID) {
-        storeSubscriptionHeld = null;
-
-        if (cuser_id == '') {
-            return;
-        }
-
-        var snapshots = await database.collection('vendor_subscriptions')
-            .where('vendorID', '==', vendorID)
-            .where('customerId', '==', cuser_id)
-            .get();
-
-        snapshots.docs.forEach(function (doc) {
-            var subscription = doc.data();
-
-            if ((subscription.status || 'active') === 'cancelled') {
-                return;
-            }
-
-            var expiry = storeSubscriptionDate(subscription.expiryDate);
-            if (expiry !== null && expiry.getTime() < Date.now()) {
-                return;
-            }
-
-            /* If more than one is somehow live, the one running longest wins -
-             * never the one that expires soonest. */
-            if (storeSubscriptionHeld === null) {
-                storeSubscriptionHeld = subscription;
-                return;
-            }
-
-            var heldExpiry = storeSubscriptionDate(storeSubscriptionHeld.expiryDate);
-            if (heldExpiry !== null && expiry !== null && expiry > heldExpiry) {
-                storeSubscriptionHeld = subscription;
-            }
-        });
-    }
-
-    function storeSubscriptionDate(value) {
-        if (!value) {
-            return null;
-        }
-        if (typeof value.toDate === 'function') {
-            return value.toDate();
-        }
-        var date = new Date(value);
-        return isNaN(date.getTime()) ? null : date;
+        storeSubscriptionHeld = await spideliPlanSubscriptions('vendor_subscriptions', 'vendorID', vendorID);
     }
 
     function renderHeldStoreSubscription() {
-        if (!storeSubscriptionHeld) {
-            $('#store_subscription_current').hide();
-            return;
-        }
-
-        var plan = storeSubscriptionHeld.plan || {};
-        $('#store_subscription_current_name').text(plan.title || '');
-
-        var expiry = storeSubscriptionDate(storeSubscriptionHeld.expiryDate);
-        $('#store_subscription_current_expiry').text(
-            expiry === null
-                ? "{{ trans('lang.subscription_never_expires') }}"
-                : "{{ trans('lang.subscription_expires_on') }} " + expiry.toDateString()
-        );
-
-        $('#store_subscription_current').show();
+        $('#store_subscription_current_list').html(spideliHeldPlansHtml(storeSubscriptionHeld));
+        $('#store_subscription_current').toggle(storeSubscriptionHeld.list.length > 0);
     }
 
     function buildStorePlanCard(plan) {
-        var price = parseFloat(plan.price || 0) || 0;
-        var held = storeSubscriptionHeld !== null
-            && storeSubscriptionHeld.planId
-            && String(storeSubscriptionHeld.planId) === String(plan.id);
-        var affordable = storeSubscriptionWallet >= price;
-
-        /* expiryDay is days, as the store panel writes it. "-1" means it never
-         * expires, the same convention the platform plans use. */
-        var duration = (String(plan.expiryDay) === '-1')
-            ? "{{ trans('lang.subscription_never_expires') }}"
-            : plan.expiryDay + ' ' + "{{ trans('lang.subscription_days') }}";
-
-        var image = plan.photo
-            ? '<img alt="" src="' + plan.photo + '" class="img-fluid rounded mb-3" style="max-height:140px;">'
-            : '';
-
-        /* What the customer actually gets, as the store wrote it. */
-        var points = '';
-        if (Array.isArray(plan.plan_points) && plan.plan_points.length > 0) {
-            points = '<ul class="small text-muted pl-3 mb-2">';
-            plan.plan_points.forEach(function (point) {
-                if (point) {
-                    points += '<li>' + $('<div>').text(point).html() + '</li>';
-                }
-            });
-            points += '</ul>';
-        }
-
-        /* Two ways to pay. The wallet buys it outright when there is
-         * enough in it; any other method goes through the top-up screen,
-         * which carries every gateway the customer's region allows, and the
-         * subscription finishes by itself on the way back. */
-        var button;
-        if (cuser_id == '') {
-            button = '<a href="{{ route('login') }}" class="btn btn-outline-primary btn-block">' +
-                "{{ trans('lang.store_subscription_sign_in') }}" + '</a>';
-        } else if (held) {
-            button = '<button type="button" class="btn btn-outline-success btn-block" disabled>' +
-                "{{ trans('lang.subscription_current_button') }}" + '</button>';
-        } else {
-            button = '';
-
-            if (affordable) {
-                button += '<button type="button" class="btn btn-primary btn-block store-subscribe-btn" data-id="' + plan.id + '">' +
-                    "{{ trans('lang.subscription_pay_with_wallet') }}" + '</button>';
-            }
-
-            button += '<button type="button" class="btn btn-outline-primary btn-block store-topup-btn" data-id="' + plan.id + '">' +
-                (affordable
-                    ? "{{ trans('lang.store_subscription_other_method') }}"
-                    : "{{ trans('lang.store_subscription_topup_and_pay') }}") +
-                '</button>';
-
-            if (!affordable) {
-                button += '<p class="small text-muted mt-2 mb-0">' +
-                    "{{ trans('lang.subscription_insufficient') }}" + '</p>';
-            }
-        }
-
-        var badge = held
-            ? '<span class="badge badge-success align-self-start mb-2">' +
-              "{{ trans('lang.subscription_current_badge') }}" + '</span>'
-            : '';
-
-        return '<div class="col-md-4 mb-3">' +
-            '<div class="p-3 rounded border h-100 d-flex flex-column' + (held ? ' border-success' : '') + '">' +
-            badge +
-            image +
-            '<h6 class="font-weight-bold mb-1">' + $('<div>').text(plan.title || '').html() + '</h6>' +
-            '<p class="text-muted small mb-2">' + $('<div>').text(plan.description || '').html() + '</p>' +
-            points +
-            '<div class="mt-auto">' +
-            '<h5 class="font-weight-bold mb-1">' + formatCurrency(price, storeSubscriptionCurrency) + '</h5>' +
-            '<p class="text-muted small mb-3">' + duration + '</p>' +
-            button +
-            '</div>' +
-            '</div></div>';
+        return spideliPlanCard({
+            plan: plan, priceText: formatCurrency(parseFloat(plan.price || 0) || 0, storeSubscriptionCurrency),
+            wallet: storeSubscriptionWallet, held: storeSubscriptionHeld, buyClass: 'store-subscribe-btn', topupClass: 'store-topup-btn'
+        });
     }
 
     /* A NATIVE delegated listener, not $(document).on(...).
@@ -289,7 +147,7 @@
 
         /* Checked again here because this is where the money moves. A disabled
          * button is a courtesy, not a guard. */
-        if (storeSubscriptionHeld && String(storeSubscriptionHeld.planId) === String(plan.id)) {
+        if (storeSubscriptionHeld.list.length) {
             return;
         }
 
@@ -312,16 +170,11 @@
             await loadStoreSubscriptionWallet();
             redrawStorePlanCards();
         } catch (err) {
-            var reasons = {
-                INSUFFICIENT: @json(trans('lang.subscription_failed_balance')),
-                PRICE_CHANGED: @json(trans('lang.store_subscription_refresh')),
-                GONE: @json(trans('lang.store_subscription_refresh')),
-                HELD: @json(trans('lang.store_subscription_held')),
-                OWN: @json(trans('lang.provider_sub_own_plan')),
-                FAILED: @json(trans('lang.subscription_failed'))
-            };
-            /* no answer from the server: the purchase may have gone through, so never say that nothing was taken */
-            showStoreSubscriptionStatus(reasons[err && err.message] || @json(trans('lang.store_subscription_no_answer')), true);
+            showStoreSubscriptionStatus(spideliPlanRefusal(err), true);
+            if (err && err.message === 'HELD') {   // bought in another tab: show it
+                await loadHeldStoreSubscription(plan.vendorID);
+                redrawStorePlanCards();
+            }
             $('.store-subscribe-btn').prop('disabled', false);
         }
 
@@ -349,16 +202,9 @@
             return;
         }
 
-        saveStoreSubscriptionIntent(plan, window.location.href);
-
-        var price = parseFloat(plan.price || 0) || 0;
-        var owing = Math.max(0, price - storeSubscriptionWallet);
-
-        /* Only the shortfall is asked for. A customer with 2,000 towards a
-         * 2,500 plan tops up 500, not 2,500. */
-        window.location.href = "{{ route('transactions') }}" +
-            '?topup=' + encodeURIComponent(owing > 0 ? owing.toFixed(2) : price.toFixed(2)) +
-            '&for=' + encodeURIComponent(plan.title || '');
+        if (!storeSubscriptionHeld.list.length) {
+            spideliPlanTopUp(plan, storeSubscriptionWallet);
+        }
     });
 
     function redrawStorePlanCards() {
