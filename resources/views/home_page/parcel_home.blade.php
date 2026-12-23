@@ -114,8 +114,8 @@
                 } else {
                     photo = placeholderImageSrc;
                 }
-                html += '<a href="' + redirect_id + '"><img src="' + banner.photo +
-                    '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'"></a>';
+                html += spideliBannerLink(redirect_id, '<img src="' + banner.photo +
+                    '" onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'">');   // F76
                 html += '</div>';
                 html += '</div>';
             }

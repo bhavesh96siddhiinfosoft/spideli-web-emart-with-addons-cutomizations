@@ -768,6 +768,11 @@
      *
      * Setting innerHTML on a detached textarea decodes entities and executes
      * nothing - a textarea has no markup of its own. */
+    /* F76 (client, 23 Dec): a banner with no link (admin "No link", or none chosen) is a plain picture, not a link to "#". */
+    function spideliBannerLink(url, inner) {
+        var u = String(url || '');
+        return (u === '' || u === '#' || u.indexOf('javascript:') === 0) ? '<span class="banner-no-link">' + inner + '</span>' : '<a href="' + u + '">' + inner + '</a>';
+    }
     /* F62 (client, 14 Dec): a section's / group's name in the visitor's language: names.fr in French, else the English one
      * (names.en, then name). */
     function spideliLocalName(o) {
