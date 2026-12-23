@@ -2270,4 +2270,8 @@ return [
     'trw_searching' => 'جارٍ البحث…',
     'trw_valid_for' => 'صالحة لهذه الرحلة: :date الساعة :time',
     'trw_change_until' => 'يمكن تعديلها أو إعادة حجزها حتى :date',
+    'provider_sub_included' => 'ما يشمله الاشتراك',
+    'provider_sub_low_balance' => 'رصيد محفظتك غير كافٍ لهذه الخطة. أضف مالًا إلى محفظتك أولاً.',
+    'provider_sub_open_wallet' => 'افتح محفظتي',
+    'provider_sub_no_method' => 'لا توجد طريقة دفع متاحة لهذه الخطة حاليًا.',
 ];

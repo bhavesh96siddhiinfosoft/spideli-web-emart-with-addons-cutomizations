@@ -2438,4 +2438,8 @@ return [
     'trw_searching' => 'Recherche…',
     'trw_valid_for' => 'Valable pour ce départ : le :date à :time',
     'trw_change_until' => 'Modifiable ou réutilisable jusqu\'au :date',
+    'provider_sub_included' => 'Ce qui est inclus',
+    'provider_sub_low_balance' => 'Le solde de votre portefeuille est insuffisant pour ce plan. Ajoutez d\'abord de l\'argent à votre portefeuille.',
+    'provider_sub_open_wallet' => 'Ouvrir mon portefeuille',
+    'provider_sub_no_method' => 'Aucun moyen de paiement n\'est disponible pour ce plan pour le moment.',
 ];

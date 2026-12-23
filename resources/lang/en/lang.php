@@ -2455,4 +2455,8 @@ return [
     'trw_searching' => 'Searching…',
     'trw_valid_for' => 'Valid for this departure: :date at :time',
     'trw_change_until' => 'Can be changed or rebooked until :date',
+    'provider_sub_included' => 'What\'s included',
+    'provider_sub_low_balance' => 'Your wallet balance is too low for this plan. Add money to your wallet first.',
+    'provider_sub_open_wallet' => 'Open my wallet',
+    'provider_sub_no_method' => 'No payment method is available for this plan right now.',
 ];
