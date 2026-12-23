@@ -169,7 +169,7 @@
         var endarray = [];
         var nearByVendorsForStory = [];
         var start = null;
-        var itemCategoriesref = database.collection('vendor_categories').where('section_id', '==', section_id).where("publish", "==", true).limit(7);
+        var itemCategoriesref = database.collection('vendor_categories').where('section_id', '==', section_id).where("publish", "==", true);   // the first 7 that have a store here are kept in buildHTMLItemCategory
         var bannerref = database.collection('banner_items').where('sectionId', '==', section_id).where("is_publish", "==", true).orderBy('set_order', 'asc');
         var vendorsref = geoFirestore.collection('vendors').where('section_id', '==', section_id);
         var refCurrency = regionCurrencyRef();
@@ -390,7 +390,7 @@
         async function getHomepageCategory() {
         var home_cat_ref = database.collection('vendor_categories').where("publish", "==", true)
         .where('section_id', '==', section_id)
-        .where('show_in_homepage', '==', true).limit(5);
+        .where('show_in_homepage', '==', true);
         home_cat_ref.get().then(async function(homeCategories) {
             home_categories = document.getElementById('home_categories');
             home_categories.innerHTML = '';
@@ -401,7 +401,11 @@
                 datas.id = listval.id;
                 alldata.push(datas);
             });
+            var shownCategories = 0;
             for (listval of alldata) {
+                if (shownCategories >= 5) {
+                    break;
+                }
                 var val = listval;
                 var category_id = val.id;
                 
@@ -418,6 +422,7 @@
                 if (haveStores == true) {
                     var productHtml = await buildHTMLHomeCategoryProducts(category_id);
                     if (productHtml != '') {
+                        shownCategories++;
                         homeCategorieshtml += '<div class="category-content mb-5" id="category-content-' + category_id + '">';
                         homeCategorieshtml += '<div class="title d-flex align-items-center">';
                         homeCategorieshtml += '<h5>' + val.title + '</h5>';
@@ -650,7 +655,12 @@
         async function buildHTMLItemCategory(foodCategories) {
             var html = '';
             var alldata = [];
+            /* Every category is checked for a store in this zone BEFORE keeping 7: cutting the list first hid the
+             * categories after the 7th, and left the row empty when the zone's stores only had those (23 Dec). */
             for (const listval of foodCategories.docs) {
+                if (alldata.length >= 7) {
+                    break;
+                }
                 var datas = listval.data();
                 datas.id = listval.id;
                 var haveStores = await catHaveStores(datas.id);
@@ -677,16 +687,26 @@
             return html;
         }
 
+        var zoneCategoryIds = null;   // the categories of this section's stores in the visitor's zone, read once
+
         async function catHaveStores(categoryId) {
-            var snapshots = await database.collection('vendors').where("categoryID", "array-contains", categoryId).where('zoneId', '==', user_zone_id).get();
-            /* A category whose only stores are in another region is empty to
-             * this visitor, so it must not be offered. */
-            for (var i = 0; i < snapshots.docs.length; i++) {
-                if (storeMatchesRegion(snapshots.docs[i].data())) {
-                    return true;
-                }
+            if (!zoneCategoryIds) {
+                zoneCategoryIds = database.collection('vendors').where('section_id', '==', section_id).where('zoneId', '==', user_zone_id).get().then(function(snapshots) {
+                    var ids = new Set();
+                    snapshots.docs.forEach(function(doc) {
+                        var store = doc.data();
+                        /* A category whose only stores are in another region is empty to
+                         * this visitor, so it must not be offered. */
+                        if (Array.isArray(store.categoryID) && storeMatchesRegion(store)) {
+                            store.categoryID.forEach(function(id) {
+                                ids.add(id);
+                            });
+                        }
+                    });
+                    return ids;
+                });
             }
-            return false;
+            return (await zoneCategoryIds).has(categoryId);
         }
         
       
