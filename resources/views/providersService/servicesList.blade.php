@@ -236,9 +236,9 @@
         
         nearestServicesSnapshot.docs.forEach((listval) => {
             datas = listval.data();
-            serviceName = datas.title.toLowerCase();
+            serviceName = spideliSearchNorm(datas.title);   // F87: no accents, no case
             if (searchTxt != 'All') {
-                var Ans = serviceName.indexOf(searchTxt.toLowerCase());
+                var Ans = serviceName.indexOf(spideliSearchNorm(searchTxt));
                 if (Ans > -1) {
                     filter_service.push(datas);
                 }

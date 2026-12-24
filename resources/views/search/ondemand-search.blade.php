@@ -196,7 +196,7 @@
 
     async function getResults() {
 
-        let search_input = $(".search_input").val().toLowerCase().trim();
+        let search_input = spideliSearchNorm($(".search_input").val());   // F87: no accents, no case
         let matchedProviders = new Set();
         let matchedServices = [];
 
@@ -207,7 +207,7 @@
         if (search_input != '') {
 
             for (let service of servicedata) {
-                let name = service.title.toLowerCase();
+                let name = spideliSearchNorm(service.title);
                 if (name.includes(search_input)) {
                     matchedProviders.add(service.author);
                     matchedServices.push(service);
@@ -215,7 +215,7 @@
             }
 
             for (let provider of providerdata) {
-                let name = (provider.firstName + " " + provider.lastName).toLowerCase();
+                let name = spideliSearchNorm(provider.firstName + " " + provider.lastName);
                 if (name.includes(search_input)) {
                     matchedProviders.add(provider.id);
                 }

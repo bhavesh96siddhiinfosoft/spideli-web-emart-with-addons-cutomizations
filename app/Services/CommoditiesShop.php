@@ -166,9 +166,9 @@ class CommoditiesShop extends RealEstateRentShop
             return false;
         }
         if ($f['q'] !== '') {
-            $hay = mb_strtolower(implode(' ', [(string)($c['code'] ?? ''), (string)($c['title'] ?? ''), (string)($c['productName'] ?? ''), (string)($c['city'] ?? ''),
+            $hay = \App\Support\SearchText::norm(implode(' ', [(string)($c['code'] ?? ''), (string)($c['title'] ?? ''), (string)($c['productName'] ?? ''), (string)($c['city'] ?? ''),
                 (string)($c['lookingFor'] ?? ''), (string)($c['description'] ?? '')]));
-            if (mb_strpos($hay, mb_strtolower($f['q'])) === false) {
+            if (mb_strpos($hay, \App\Support\SearchText::norm($f['q'])) === false) {   // F87: no accents, no case
                 return false;
             }
         }

@@ -768,6 +768,10 @@
      *
      * Setting innerHTML on a detached textarea decodes entities and executes
      * nothing - a textarea has no markup of its own. */
+    /* F87 (client, 24 Dec): search ignores case and accents ("bûche" = "buche"); names are still shown as written. */
+    function spideliSearchNorm(text) {
+        return String(text == null ? '' : text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    }
     /* F82 (client, 23 Dec): the places a banner shows: its "positions" list, or its one "position" (older banners). */
     function spideliBannerPositions(b) {
         return (b && Array.isArray(b.positions) && b.positions.length) ? b.positions : [(b && b.position) || 'top'];

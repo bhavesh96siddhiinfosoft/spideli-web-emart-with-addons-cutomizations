@@ -127,7 +127,7 @@ class TravelShop extends CommoditiesShop
 
     public static function same($a, $b)
     {
-        return mb_strtolower(trim((string)$a)) === mb_strtolower(trim((string)$b));
+        return \App\Support\SearchText::norm($a) === \App\Support\SearchText::norm($b);   // F87: "Yaoundé" = "Yaounde"
     }
 
     /** The cities served in the section (and region): [from cities, to cities, [from => [to, ...]]], each sorted. */
@@ -144,8 +144,8 @@ class TravelShop extends CommoditiesShop
             if ($a === '' || $b === '') {
                 continue;
             }
-            $from[mb_strtolower($a)] = $a;
-            $to[mb_strtolower($b)] = $b;
+            $from[\App\Support\SearchText::norm($a)] = $a;   // F87
+            $to[\App\Support\SearchText::norm($b)] = $b;
             $pairs[$a][$b] = $b;
         }
         natcasesort($from);
@@ -211,7 +211,7 @@ class TravelShop extends CommoditiesShop
     public static function placeOptions(array $routes, $side, $q = '', $from = '')
     {
         $side = $side === 'to' ? 'to' : 'from';
-        $q = mb_strtolower(trim((string)$q));
+        $q = \App\Support\SearchText::norm($q);   // F87
         $out = [];
         foreach ($routes as $r) {
             if ($side === 'to' && $from !== '' && !self::same(self::city($r['from'] ?? ''), $from)) {
@@ -220,11 +220,11 @@ class TravelShop extends CommoditiesShop
             $p = (array)($r[$side] ?? []);
             $city = self::city($p);
             $stops = array_values(array_filter([trim((string)($p['place'] ?? ''))]));
-            $hay = mb_strtolower($city . ' ' . implode(' ', $stops) . ' ' . (string)($p['address'] ?? ''));
+            $hay = \App\Support\SearchText::norm($city . ' ' . implode(' ', $stops) . ' ' . (string)($p['address'] ?? ''));
             if ($q !== '' && mb_strpos($hay, $q) === false) {
                 continue;
             }
-            $k = mb_strtolower($city);
+            $k = \App\Support\SearchText::norm($city);
             $out[$k] = $out[$k] ?? ['id' => $city, 'text' => $city, 'places' => []];
             foreach ($stops as $s) {
                 $out[$k]['places'][mb_strtolower($s)] = $s;

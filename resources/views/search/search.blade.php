@@ -178,8 +178,8 @@
             }));
             alldata.forEach((listval) => {
                 var data = listval;
-                var Name = data.name.toLowerCase();
-                var Ans = Name.indexOf(foodsearch.toLowerCase());
+                var Name = spideliSearchNorm(data.name);   // F87: no accents, no case
+                var Ans = Name.indexOf(spideliSearchNorm(foodsearch));
                 if (Ans > -1) {
                     filter_product.push(data);
                     products.push(data.vendorID);
@@ -202,8 +202,8 @@
             }
             vendordata.forEach((listval) => {
                 var data = listval;
-                var Name = data.title.toLowerCase();
-                var Ans = Name.indexOf(foodsearch.toLowerCase());
+                var Name = spideliSearchNorm(data.title);   // F87
+                var Ans = Name.indexOf(spideliSearchNorm(foodsearch));
                 if (Ans > -1) {
                     if (!inValidVendors.includes(data.author) && storeMatchesRegion(data)) {
                         vendors.push(data);
