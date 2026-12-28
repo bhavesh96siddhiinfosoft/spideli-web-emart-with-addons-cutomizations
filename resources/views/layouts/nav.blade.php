@@ -23,8 +23,8 @@
                 <li><a href="{{route('parcel_orders')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}
                     </a></li>
             @elseif(@$_COOKIE['service_type'] == "Rental Service")
-                <li><a href="{{route('rental_orders')}}"><i class="fa fa-list-ul mr-2"></i> {{trans('lang.my_orders')}}
-                    </a></li>
+                {{-- Car Rental marketplace (client's point 79): it replaces the old rental orders --}}
+                <li><a href="{{route('rmw.bookings')}}"><i class="fa fa-car mr-2"></i> {{trans('lang.rmw_my_rentals')}}</a></li>
             @elseif(@$_COOKIE['service_type'] == "Cab Service")
                 <li><a href="{{route('my_order')}}" style="display:none"><i class="fa fa-list-ul mr-2"
                                                                           style="display:none"></i> {{trans('lang.my_orders')}}

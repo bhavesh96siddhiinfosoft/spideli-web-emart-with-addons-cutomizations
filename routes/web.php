@@ -208,6 +208,16 @@ Route::post('carpool/requests/{id}/offer', [App\Http\Controllers\CarpoolShopCont
 Route::post('carpool/requests/{id}/close', [App\Http\Controllers\CarpoolShopController::class, 'requestClose'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.requests.close');
 Route::post('carpool/requests/{id}/offers/{offerId}/accept', [App\Http\Controllers\CarpoolShopController::class, 'offerAccept'])->where(['id' => '[A-Za-z0-9_-]{1,128}', 'offerId' => '[A-Za-z0-9_-]{1,128}'])->middleware('throttle:20,1')->name('carpool.offers.accept');
 Route::post('carpool/offers/{id}/withdraw', [App\Http\Controllers\CarpoolShopController::class, 'offerWithdraw'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('carpool.offers.withdraw');
+// Car Rental marketplace (client's point 79, answers 28 Dec; admin docs/CAR-RENTAL-PLAN.md): the home is HomeController ("Rental Service")
+Route::get('car-rental/vehicle/{id}', [App\Http\Controllers\RentalShopController::class, 'vehicle'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('rmw.vehicle');
+Route::post('car-rental/vehicle/{id}/book', [App\Http\Controllers\RentalShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('rmw.book');
+Route::get('car-rental/checkout/{id}/done', [App\Http\Controllers\RentalShopController::class, 'done'])->where('id', 'rck_[0-9]+_[a-z0-9]{10}')->name('rmw.checkout.done');
+Route::get('car-rental/checkout/{id}/failed', [App\Http\Controllers\RentalShopController::class, 'failed'])->where('id', 'rck_[0-9]+_[a-z0-9]{10}')->name('rmw.checkout.failed');
+Route::get('car-rental/my-rentals', [App\Http\Controllers\RentalShopController::class, 'bookings'])->name('rmw.bookings');
+Route::get('car-rental/my-rentals/{id}', [App\Http\Controllers\RentalShopController::class, 'booking'])->where('id', 'RNT-[A-Z0-9]{6}')->name('rmw.booking');
+Route::post('car-rental/my-rentals/{id}/cancel', [App\Http\Controllers\RentalShopController::class, 'cancel'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.cancel');
+Route::post('car-rental/my-rentals/{id}/extras', [App\Http\Controllers\RentalShopController::class, 'payExtras'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.extras');
+Route::post('car-rental/my-rentals/{id}/review', [App\Http\Controllers\RentalShopController::class, 'review'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.review');
 // Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
 Route::get('travel/places', [App\Http\Controllers\TravelShopController::class, 'places'])->middleware('throttle:120,1')->name('trw.places');
 Route::get('travel/departure/{id}', [App\Http\Controllers\TravelShopController::class, 'departure'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('trw.departure');
