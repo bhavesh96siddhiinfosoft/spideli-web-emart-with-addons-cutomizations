@@ -559,11 +559,11 @@ class ProductController extends Controller
      * browser posts the flag; a posted field is whatever the poster says it
      * is, which is exactly why the OR lives here too.
      */
-    const WHOLESALE_IS_BUSINESS_ONLY_PLATFORM_WIDE = true;
-
+    /* F93 (client, 28 Dec): the platform rule is now the admin's setting (Settings > Wholesale prices), no longer a constant:
+     * "business" (default, and when unreadable) = true; "everyone" = false, so only a product's own flag keeps it for business accounts. */
     private function productNeedsBusinessAccount($item)
     {
-        return self::WHOLESALE_IS_BUSINESS_ONLY_PLATFORM_WIDE
+        return \App\Support\WholesaleAudience::businessOnlyPlatformWide()
             || !empty($item['wholesale_business_only']);
     }
 

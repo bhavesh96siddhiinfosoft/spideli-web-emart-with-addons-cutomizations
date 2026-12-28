@@ -3710,7 +3710,7 @@
      * first, as a deliberate data decision, and that is the client's call.
      * -------------------------------------------------------------------- */
 
-    var WHOLESALE_IS_BUSINESS_ONLY_PLATFORM_WIDE = true;
+    var WHOLESALE_IS_BUSINESS_ONLY_PLATFORM_WIDE = {!! json_encode(\App\Support\WholesaleAudience::businessOnlyPlatformWide()) !!};   // F93: the admin's setting (Settings > Wholesale prices)
 
     function productNeedsBusinessAccount(product) {
         return WHOLESALE_IS_BUSINESS_ONLY_PLATFORM_WIDE
