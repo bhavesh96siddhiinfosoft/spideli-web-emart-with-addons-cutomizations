@@ -141,6 +141,8 @@
 <script type="text/javascript" src="{{ asset('js/siddhi.js') }}"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+{{-- F96: list queries kept 30 s in memory (the same query asked again on a page is answered at once; any save clears it) --}}
+<script src="{{ asset('js/spideli-query-cache.js') }}?v={{ @filemtime(public_path('js/spideli-query-cache.js')) }}"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -3789,7 +3791,7 @@
      * read, as before - the shop page used to do that too (30 stores and 310
      * products, 30 Oct) before showing a shop of 11. Prices are the same
      * either way: a product's price only depends on its own store. */
-    async function fetchVendorPriceData(onlyVendorId) {
+    async function fetchVendorPriceData(onlyVendorId, forSectionId) {
         let priceData = {}; // To store price data for each vendor
         let adminCommissionSettings = localStorage.getItem('adminCommissionSettings');
         // Check if admin commission settings exist
@@ -3806,13 +3808,32 @@
                     vendorCommissions[vendorDoc.id] = vendorDoc.data().adminCommission || adminCommissionSettings;
                 }
                 productSnapshot = storeProducts;
+            } else if (forSectionId) {
+                /* F96: the home pages show only the products of this section's
+                 * stores, so only those stores and their products are read
+                 * (the whole platform was: 22 stores and 310 products on 29 Dec,
+                 * for a Market of one store). Products are found by their store,
+                 * not by their own section_id, which many lack. */
+                const sectionStores = await database.collection('vendors').where('section_id', '==', forSectionId).get();
+                sectionStores.docs.forEach(doc => {
+                    vendorCommissions[doc.id] = doc.data().adminCommission || adminCommissionSettings;
+                });
+                const storeIds = sectionStores.docs.map(doc => doc.id);
+                const chunks = [];
+                for (let i = 0; i < storeIds.length; i += 10) chunks.push(storeIds.slice(i, i + 10));
+                const parts = await Promise.all(chunks.map(ids =>
+                    database.collection('vendor_products').where('vendorID', 'in', ids).get()));
+                productSnapshot = { docs: [].concat.apply([], parts.map(part => part.docs)) };
             } else {
-                // Fetch all vendors in parallel
-                const vendorSnapshot = await database.collection('vendors').get();
+                // F96: the stores and the products are read at the same time (they were read one after the other)
+                const [vendorSnapshot, allProducts] = await Promise.all([
+                    database.collection('vendors').get(),
+                    database.collection('vendor_products').get()
+                ]);
                 vendorSnapshot.docs.forEach(doc => {
                     vendorCommissions[doc.id] = doc.data().adminCommission || adminCommissionSettings;
                 });
-                productSnapshot = await database.collection('vendor_products').get();
+                productSnapshot = allProducts;
             }
             const promises = productSnapshot.docs.map(doc => {
                 const productData = doc.data();

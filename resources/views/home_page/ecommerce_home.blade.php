@@ -444,7 +444,7 @@
             }
             address_lat = parseFloat(address_lat);
             address_lng = parseFloat(address_lng);
-            priceData = await fetchVendorPriceData();
+            priceData = await fetchVendorPriceData(null, section_id);   // F96: this section's stores only
             /* Whether this customer may see wholesale at all - awaited before any
              * card is drawn, because the filter below depends on the answer. */
             await businessAccountReady;
