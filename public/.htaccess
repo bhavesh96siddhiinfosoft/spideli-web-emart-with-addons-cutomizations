@@ -2,6 +2,16 @@
     Header set Cache-Control "no-cache, private"
     #Header set Pragma "no-cache"
     #Header set Expires 0
+
+    # F96: let the browser and the host's cache keep the page files.
+    # Scripts and styles 1 day (an upload shows the next day at the latest),
+    # pictures and fonts 30 days. Pages from Laravel keep "no-cache, private".
+    <FilesMatch "\.(?i:css|js|map)$">
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+    <FilesMatch "\.(?i:png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|otf)$">
+        Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
 </IfModule>
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>

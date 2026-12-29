@@ -128,7 +128,7 @@
         <a href="#" data-toggle="modal" id="select_store_model_call" data-target="#select_store_model">{{ trans('lang.select_section') }}</a>
     </div>
 </footer>
-<script type="text/javascript" src="{{ asset('vendor/jquery/jquery.min.js') }}"></script>
+{{-- F96: jQuery 3.4.1 (vendor/jquery) was loaded here too and replaced at once by 3.5.1 below; loaded once now --}}
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
 <script type="text/javascript" src="{{ asset('vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 <?php if (str_replace('_', '-', app()->getLocale()) == 'ar') { ?>
@@ -144,7 +144,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/3.1.9-1/crypto-js.js"></script>
+{{-- F96: crypto-js 3.1.9 (cdnjs) was loaded here too and replaced at once by js/crypto-js.js; loaded once now --}}
 <script src="{{ asset('js/crypto-js.js') }}"></script>
 <script src="{{ asset('js/jquery.cookie.js') }}"></script>
 <script src="{{ asset('js/jquery.validate.js') }}"></script>
