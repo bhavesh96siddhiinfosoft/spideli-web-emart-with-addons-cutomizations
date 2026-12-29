@@ -3169,33 +3169,67 @@
     var user_zone_id = null;
     async function getUserZoneId(latitude='',longitude='') {
         const snapshots = await database.collection('zone').where("publish", "==", true).get();
-        for (const snapshot of snapshots.docs) {
+        /* A ZONE SAVED WITHOUT ITS POLYGON is skipped inside
+         * smallestZoneContaining() rather than stopping the search: this
+         * function decides the delivery zone for EVERY visitor. */
+        const zones = snapshots.docs.map(function (snapshot) {
             const zone = snapshot.data();
-
-            /* A ZONE SAVED WITHOUT ITS POLYGON STOPS THE LOOP DEAD, and this
-             * function decides the delivery zone for EVERY visitor. Skip the
-             * broken one rather than lose the rest - the zone screen was
-             * rewritten on 29 Sep, so a half-saved zone is not hypothetical. */
-            if (!zone || !Array.isArray(zone.area)) {
-                continue;
+            if (zone) {
+                zone.id = zone.id || snapshot.id;
             }
-
+            return zone;
+        });
+        if(latitude && longitude){
+            address_lat = latitude;
+            address_lng = longitude;
+        }
+        /* F98: the SMALLEST zone that contains the address, not the first one
+         * in document order: a published "Worldwide" zone came before Douala,
+         * so a Douala address got Worldwide and the Douala stores never showed. */
+        const zone = smallestZoneContaining(zones, address_lat, address_lng);
+        if (zone) {
+            user_zone_id = zone.id;
+        }
+        return user_zone_id;
+    }
+    /* F98: of the zones whose polygon contains the point, the one with the
+     * smallest area (the most precise), or null. Zones without a polygon are
+     * skipped. Shared by the delivery zone above and the region detection. */
+    function zonePolygonSize(area) {
+        let sum = 0;
+        for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+            sum += (area[j].longitude + area[i].longitude) * (area[j].latitude - area[i].latitude);
+        }
+        return Math.abs(sum / 2);
+    }
+    function smallestZoneContaining(zones, lat, lng) {
+        const testY = parseFloat(lat);
+        const testX = parseFloat(lng);
+        if (isNaN(testY) || isNaN(testX)) {
+            return null;
+        }
+        let best = null;
+        let bestSize = Infinity;
+        (zones || []).forEach(function (zone) {
+            if (!zone || !Array.isArray(zone.area) || zone.area.length === 0) {
+                return;
+            }
             const vertices_x = [];
             const vertices_y = [];
             for (const point of zone.area) {
                 vertices_x.push(point.longitude);
                 vertices_y.push(point.latitude);
             }
-            if(latitude && longitude){
-                address_lat = latitude;
-                address_lng = longitude;
+            if (!is_in_polygon(vertices_x, vertices_y, testX, testY)) {
+                return;
             }
-            if (is_in_polygon(vertices_x, vertices_y, address_lng, address_lat)) {
-                user_zone_id = zone.id;
-                return user_zone_id;
+            const size = zonePolygonSize(zone.area);
+            if (size < bestSize) {
+                best = zone;
+                bestSize = size;
             }
-        }
-        return user_zone_id;
+        });
+        return best;
     }
     function is_in_polygon(vertx, verty, testx, testy) {
         let c = false;
@@ -4662,31 +4696,12 @@
      * returns the previous value when nothing matches, and hands back an id
      * rather than the document whose regionIds are needed here. */
     async function zoneForPoint(lat, lng) {
-        var testY = parseFloat(lat);
-        var testX = parseFloat(lng);
-        if (isNaN(testY) || isNaN(testX)) {
-            return null;
-        }
         var zones = await loadZones();
-        for (var i = 0; i < zones.length; i++) {
-            if (zones[i].publish !== true) {
-                continue;
-            }
-            var area = zones[i].area;
-            if (!Array.isArray(area) || area.length === 0) {
-                continue;
-            }
-            var verticesX = [];
-            var verticesY = [];
-            for (var j = 0; j < area.length; j++) {
-                verticesX.push(area[j].longitude);
-                verticesY.push(area[j].latitude);
-            }
-            if (is_in_polygon(verticesX, verticesY, testX, testY)) {
-                return zones[i];
-            }
-        }
-        return null;
+        /* F98: the smallest published zone containing the point (see
+         * smallestZoneContaining), as for the delivery zone. */
+        return smallestZoneContaining(zones.filter(function (zone) {
+            return zone.publish === true;
+        }), lat, lng);
     }
 
     function normaliseCountry(value) {
@@ -4718,6 +4733,9 @@
      * the cookies are trusted and nothing is read from Firestore. */
     function regionFingerprint() {
         return [
+            /* F98: 'v2' makes every browser work its region out again with the
+             * new rules (smallest zone; no silent default region). */
+            'v2',
             getCookie(REGION_CHOICE_COOKIE) || '',
             getCookie('address_lat') || '',
             getCookie('address_lng') || '',
@@ -4744,9 +4762,30 @@
          *    serve several regions, and most of them do. */
         var candidates = [];
         var zone = await zoneForPoint(getCookie('address_lat'), getCookie('address_lng'));
+        /* F98: a zone's region counts only when it is in the visitor's
+         * country (from their address), or when the country is not known.
+         * The published "Worldwide" zone serves India and contains every
+         * address on Earth: without this, a visitor in France was placed in
+         * India instead of being told Spideli does not cover their area. */
+        var visitorCountryName = getCookie('userCountryName');
+        var visitorCountryCode = getCookie('userCountryCode');
+        var regionOf = {};
+        regions.forEach(function (region) {
+            regionOf[region.id] = region;
+        });
+        var inVisitorCountry = function (id) {
+            var region = regionOf[id];
+            if (!region || (!visitorCountryName && !visitorCountryCode)) {
+                return true;
+            }
+            if (!region.countryCode && !region.countryName) {
+                return true;
+            }
+            return regionsMatchingCountry([region], visitorCountryName, visitorCountryCode).length > 0;
+        };
         if (zone) {
             var zoneIds = zoneRegionIds(zone).filter(function (id) {
-                return published[id];
+                return published[id] && inVisitorCountry(id);
             });
             if (zoneIds.length === 1) {
                 return { regionId: zoneIds[0], source: 'zone', candidates: [] };
@@ -4785,8 +4824,7 @@
 
         /* Everything the visitor could plausibly be: several regions in one
          * country, or - when the country matches nothing - whatever the zone
-         * offered. With the region picker dropped (spec 7.4) this cannot be
-         * settled by asking, so it is only reported. */
+         * offered. F98: the visitor is asked to choose (regionPrompt). */
         var ambiguousCandidates = [];
         if (matches.length > 1) {
             ambiguousCandidates = matches;
@@ -4794,21 +4832,21 @@
             ambiguousCandidates = candidates;
         }
 
-        /* 4. The configured default, if the admin panel has one.
-         *
-         * This has to come BEFORE returning 'ambiguous'. The admin sets a
-         * default precisely for visitors who cannot be placed, and returning
-         * ambiguous first made the setting unreachable for exactly them. */
-        var fallback = await loadDefaultRegionId();
-        if (fallback && published[fallback]) {
-            return { regionId: fallback, source: 'default', candidates: ambiguousCandidates };
-        }
-
+        /* 4. F98: the admin's default region no longer places anyone
+         *    silently. The customer is asked instead (regionPrompt below):
+         *    'ambiguous' = several regions match their area, 'uncovered' = we
+         *    know where they are but Spideli has no region there. The default
+         *    region is only PRE-SELECTED in that list. Until they choose,
+         *    there is no region and nothing is filtered by region. */
         if (ambiguousCandidates.length) {
             return { regionId: '', source: 'ambiguous', candidates: ambiguousCandidates };
         }
+        var located = !!(zone || getCookie('address_lat') || getCookie('userCountryCode') || getCookie('userCountryName'));
+        if (located) {
+            return { regionId: '', source: 'uncovered', candidates: [] };
+        }
 
-        /* 5. No region. Consumers fall back to today's behaviour. */
+        /* 5. No signal at all: no region, and nothing to ask yet. */
         return { regionId: '', source: 'none', candidates: [] };
     }
 
@@ -5309,20 +5347,184 @@
              * 'YDE', 'CM-DLA'. countryCode is only a fallback for a region
              * saved before `code` was required. */
             var code = region ? (region.code || region.countryCode || '') : '';
+            /* F98: the badge is now the way to change region. With no region
+             * yet, it offers to choose one once the visitor has an address. */
+            badges.addClass('rgc-badge').attr('role', 'button').attr('tabindex', '0').css('cursor', 'pointer');
             if (!code) {
-                badges.hide().text('').removeAttr('title');
+                var source = (await resolveActiveRegion()).source;
+                if (source === 'uncovered' || source === 'ambiguous') {
+                    badges.text(RGC_TEXT.badgeChoose).attr('title', RGC_TEXT.badgeChoose).css('display', 'inline-block');
+                } else {
+                    badges.hide().text('').removeAttr('title');
+                }
                 return;
             }
             badges.text(code)
-                .attr('title', "{{ trans('lang.your_region') }}: " + (region.name || code))
+                .attr('title', "{{ trans('lang.your_region') }}: " + (region.name || code) + ' - ' + RGC_TEXT.badgeChange)
                 .css('display', 'inline-block');
         } catch (err) {
             badges.hide().text('').removeAttr('title');
         }
     }
 
+    /* ---- F98: choosing a region ------------------------------------------
+     * When the visitor's area is not covered ('uncovered') or matches several
+     * regions ('ambiguous'), a window says so and lists the published regions,
+     * the admin's default region pre-selected (Settings > Region defaults).
+     * Shown once per location and browser session; "Not now" leaves the badge
+     * ("Choose region") to come back to it. The badge also opens it to change
+     * region at any time. A signed-in customer's choice is saved on their
+     * account (users/{uid}.selectedRegionId, route region.choice.save) and read
+     * back once per session, so the website and the app agree.
+     * -------------------------------------------------------------------- */
+    var RGC_SIGNED_IN = {!! json_encode(Auth::check()) !!};
+    var RGC_SYNC_KEY = 'rgc_synced_' + {!! json_encode((string)Auth::id()) !!};
+    var RGC_TEXT = {
+        titleUncovered: {!! json_encode(trans('lang.rgc_title_uncovered')) !!},
+        textUncovered: {!! json_encode(trans('lang.rgc_text_uncovered')) !!},
+        titleAmbiguous: {!! json_encode(trans('lang.rgc_title_ambiguous')) !!},
+        textAmbiguous: {!! json_encode(trans('lang.rgc_text_ambiguous')) !!},
+        titleChange: {!! json_encode(trans('lang.rgc_title_change')) !!},
+        textChange: {!! json_encode(trans('lang.rgc_text_change')) !!},
+        choose: {!! json_encode(trans('lang.rgc_choose')) !!},
+        later: {!! json_encode(trans('lang.rgc_later')) !!},
+        badgeChoose: {!! json_encode(trans('lang.rgc_badge_choose')) !!},
+        badgeChange: {!! json_encode(trans('lang.rgc_badge_change')) !!},
+        current: {!! json_encode(trans('lang.rgc_current')) !!},
+        notSaved: {!! json_encode(trans('lang.rgc_not_saved')) !!},
+        none: {!! json_encode(trans('lang.rgc_no_regions')) !!}
+    };
+    var RGC_URL = {!! json_encode(route('region.choice')) !!};
+    var RGC_SAVE_URL = {!! json_encode(route('region.choice.save')) !!};
+
+    function rgcEscape(text) {
+        return $('<div>').text(text == null ? '' : String(text)).html();
+    }
+
+    async function regionPrompt(mode) {
+        var regions = (await loadPublishedRegions()).slice().sort(function (a, b) {
+            return (a.name || '').localeCompare(b.name || '');
+        });
+        var resolved = await resolveActiveRegion();
+        var preselect = resolved.regionId || '';
+        if (!preselect) {
+            var fallback = await loadDefaultRegionId();
+            preselect = (fallback && regions.some(function (r) { return r.id === fallback; })) ? fallback : '';
+        }
+        var title = mode === 'uncovered' ? RGC_TEXT.titleUncovered : (mode === 'ambiguous' ? RGC_TEXT.titleAmbiguous : RGC_TEXT.titleChange);
+        var text = mode === 'uncovered' ? RGC_TEXT.textUncovered : (mode === 'ambiguous' ? RGC_TEXT.textAmbiguous : RGC_TEXT.textChange);
+        var list = regions.map(function (r) {
+            var label = rgcEscape(r.name || r.id) + (r.code ? ' <span class="text-muted">(' + rgcEscape(r.code) + ')</span>' : '') +
+                (r.id === resolved.regionId ? ' <span class="badge badge-light">' + rgcEscape(RGC_TEXT.current) + '</span>' : '');
+            return '<label class="d-flex align-items-center border rounded px-3 py-2 mb-2" style="cursor:pointer">' +
+                '<input type="radio" name="rgc_region" class="mr-3" value="' + rgcEscape(r.id) + '"' + (r.id === preselect ? ' checked' : '') + '>' +
+                '<span>' + label + '</span></label>';
+        }).join('');
+        $('#rgc-modal').remove();
+        var html = '<div class="modal fade" id="rgc-modal" tabindex="-1" role="dialog" aria-labelledby="rgc-title">' +
+            '<div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content">' +
+            '<div class="modal-header"><h5 class="modal-title" id="rgc-title">' + rgcEscape(title) + '</h5>' +
+            '<button type="button" class="close rgc-later" aria-label="' + rgcEscape(RGC_TEXT.later) + '"><span aria-hidden="true">&times;</span></button></div>' +
+            '<div class="modal-body"><p>' + rgcEscape(text) + '</p>' +
+            (regions.length ? '<div class="rgc-list" style="max-height:50vh;overflow:auto">' + list + '</div>' : '<p class="text-muted">' + rgcEscape(RGC_TEXT.none) + '</p>') +
+            '<div class="rgc-error text-danger small mt-2" style="display:none"></div></div>' +
+            '<div class="modal-footer"><button type="button" class="btn btn-light rgc-later">' + rgcEscape(RGC_TEXT.later) + '</button>' +
+            (regions.length ? '<button type="button" class="btn btn-primary rgc-choose">' + rgcEscape(RGC_TEXT.choose) + '</button>' : '') +
+            '</div></div></div></div>';
+        $('body').append(html);
+        var modal = $('#rgc-modal');
+        modal.on('click', '.rgc-later', function () {
+            sessionStorage.setItem('rgc_prompted', regionFingerprint());
+            modal.modal('hide');
+        });
+        modal.on('click', '.rgc-choose', async function () {
+            var chosen = modal.find('input[name="rgc_region"]:checked').val();
+            if (!chosen) {
+                return;
+            }
+            $(this).prop('disabled', true);
+            await setRegionChoice(chosen);
+            sessionStorage.setItem('rgc_prompted', regionFingerprint());
+            if (RGC_SIGNED_IN) {
+                var saved = await rgcSaveOnAccount(chosen);
+                if (!saved) {
+                    modal.find('.rgc-error').text(RGC_TEXT.notSaved).show();
+                    await new Promise(function (resolve) { setTimeout(resolve, 2500); });
+                }
+            }
+            /* The sections, stores and prices on the page were drawn for the
+             * old region: draw them again for the new one. */
+            window.location.reload();
+        });
+        modal.modal('show');
+    }
+
+    async function rgcSaveOnAccount(regionId) {
+        try {
+            var r = await fetch(RGC_SAVE_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json',
+                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                body: JSON.stringify({ regionId: regionId })
+            });
+            return r.ok;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    /* Once per browser session for a signed-in customer: the account's choice
+     * (made here or in the app) wins over this browser's; a choice made here
+     * before signing in is saved on an account that has none. */
+    async function rgcSyncAccount() {
+        if (!RGC_SIGNED_IN || sessionStorage.getItem(RGC_SYNC_KEY) === '1') {
+            return false;
+        }
+        sessionStorage.setItem(RGC_SYNC_KEY, '1');
+        try {
+            var r = await fetch(RGC_URL, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+            if (!r.ok) {
+                return false;
+            }
+            var saved = (await r.json()).regionId || '';
+            var local = getCookie(REGION_CHOICE_COOKIE) || '';
+            if (saved && saved !== local) {
+                await setRegionChoice(saved);
+                return true;
+            }
+            if (!saved && local) {
+                await rgcSaveOnAccount(local);
+            }
+        } catch (err) {
+            /* The account cannot be read now: this browser's choice stands. */
+        }
+        return false;
+    }
+
+    $(document).on('click keydown', '.rgc-badge', function (e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') {
+            return;
+        }
+        e.preventDefault();
+        resolveActiveRegion().then(function (resolved) {
+            regionPrompt(resolved.regionId ? 'change' : resolved.source);
+        });
+    });
+
     $(function () {
-        renderActiveRegionCode();
+        (async function () {
+            if (await rgcSyncAccount()) {
+                window.location.reload();
+                return;
+            }
+            await renderActiveRegionCode();
+            var resolved = await resolveActiveRegion();
+            if ((resolved.source === 'uncovered' || resolved.source === 'ambiguous') &&
+                getCookie('address_lat') && sessionStorage.getItem('rgc_prompted') !== regionFingerprint()) {
+                regionPrompt(resolved.source);
+            }
+        })();
     });
 
     /* Fills the page-level currency globals declared near the top of this

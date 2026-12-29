@@ -66,7 +66,7 @@
                             </div>
                         </a>
                     </div>
-                    {{-- Read-only: reports the region detected for this visitor. --}}
+                    {{-- The visitor's region; F98: click to choose or change it (footer: regionPrompt). --}}
                     <span class="active-region-code" aria-live="polite"></span>
                 </div>
                 <div class="col-7 header-right">
@@ -257,7 +257,7 @@
                     </div>
                 </a>
             </div>
-            {{-- Read-only: reports the region detected for this visitor. --}}
+            {{-- The visitor's region; F98: click to choose or change it (footer: regionPrompt). --}}
             <span class="active-region-code" aria-live="polite"></span>
     </div>
    <!--  End -->

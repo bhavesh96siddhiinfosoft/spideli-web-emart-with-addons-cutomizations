@@ -219,6 +219,9 @@ Route::post('car-rental/my-rentals/{id}/cancel', [App\Http\Controllers\RentalSho
 Route::post('car-rental/my-rentals/{id}/extras', [App\Http\Controllers\RentalShopController::class, 'payExtras'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.extras');
 Route::post('car-rental/my-rentals/{id}/review', [App\Http\Controllers\RentalShopController::class, 'review'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.review');
 // Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
+// F98: a signed-in customer's region choice, kept on the account (users/{uid}.selectedRegionId)
+Route::get('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'show'])->middleware('throttle:30,1')->name('region.choice');
+Route::post('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'save'])->middleware('throttle:20,1')->name('region.choice.save');
 Route::get('travel/places', [App\Http\Controllers\TravelShopController::class, 'places'])->middleware('throttle:120,1')->name('trw.places');
 Route::get('travel/departure/{id}', [App\Http\Controllers\TravelShopController::class, 'departure'])->where('id', '[A-Za-z0-9_-]{1,128}')->name('trw.departure');
 Route::post('travel/departure/{id}/book', [App\Http\Controllers\TravelShopController::class, 'book'])->where('id', '[A-Za-z0-9_-]{1,128}')->middleware('throttle:20,1')->name('trw.book');
