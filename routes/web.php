@@ -158,6 +158,14 @@ Route::get('real-estate/property/{id}', [App\Http\Controllers\RealEstateShopCont
 Route::post('real-estate/property/{id}/request', [App\Http\Controllers\RealEstateShopController::class, 'request'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.request');
 Route::get('my-property-requests', [App\Http\Controllers\RealEstateShopController::class, 'myRequests'])->name('re.my-requests');
 Route::post('my-property-requests/{id}/cancel', [App\Http\Controllers\RealEstateShopController::class, 'cancel'])->where('id', 'rer_[0-9]+_[a-z0-9]{10}')->middleware('throttle:20,1')->name('re.cancel');
+// F100: Real Estate visit fees: pay to confirm a planned visit, or a proof of an outside payment; cancel (24 h rule); report a no-show (72 h)
+Route::get('my-property-requests/{id}/visit-fee', [App\Http\Controllers\RealEstateVisitController::class, 'page'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('re.visit');
+Route::post('my-property-requests/{id}/visit-fee', [App\Http\Controllers\RealEstateVisitController::class, 'pay'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.visit.pay');
+Route::post('my-property-requests/{id}/visit-fee/proof', [App\Http\Controllers\RealEstateVisitController::class, 'proof'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.visit.proof');
+Route::post('my-property-requests/{id}/visit-cancel', [App\Http\Controllers\RealEstateVisitController::class, 'cancel'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.visit.cancel');
+Route::post('my-property-requests/{id}/visit-report', [App\Http\Controllers\RealEstateVisitController::class, 'report'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('re.visit.report');
+Route::get('real-estate/visit-fee/{id}/done', [App\Http\Controllers\RealEstateVisitController::class, 'done'])->where('id', 'rvc_[0-9]+_[a-z0-9]{10}')->name('re.visit.done');
+Route::get('real-estate/visit-fee/{id}/failed', [App\Http\Controllers\RealEstateVisitController::class, 'failed'])->where('id', 'rvc_[0-9]+_[a-z0-9]{10}')->name('re.visit.failed');
 // Real Estate RE6 (client, 10 Dec): construction projects and pre-sales; a signed-in customer asks to reserve a unit (nothing is paid here).
 Route::get('real-estate/projects', [App\Http\Controllers\RealEstateProjectShopController::class, 'index'])->name('re.projects');
 Route::get('real-estate/project/{id}', [App\Http\Controllers\RealEstateProjectShopController::class, 'show'])->where('id', '[A-Za-z0-9_-]{1,64}')->name('re.project');
@@ -220,10 +228,10 @@ Route::post('car-rental/my-rentals/{id}/extras', [App\Http\Controllers\RentalSho
 Route::post('car-rental/my-rentals/{id}/review', [App\Http\Controllers\RentalShopController::class, 'review'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.review');
 // Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
 // F102: the app's in-app browser: starts the gateway of an app checkout, the gateway's return pages, the page the app watches
-Route::get('app-pay/{id}', [App\Http\Controllers\AppPaymentsController::class, 'open'])->where('id', '(evc|trk)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:30,1')->name('app-pay.open');
-Route::get('app-pay/{id}/done', [App\Http\Controllers\AppPaymentsController::class, 'done'])->where('id', '(evc|trk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.done');
-Route::get('app-pay/{id}/failed', [App\Http\Controllers\AppPaymentsController::class, 'failed'])->where('id', '(evc|trk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.failed');
-Route::get('app/return/{id}', [App\Http\Controllers\AppPaymentsController::class, 'back'])->where('id', '(evc|trk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.return');
+Route::get('app-pay/{id}', [App\Http\Controllers\AppPaymentsController::class, 'open'])->where('id', '(evc|trk|rvc)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:30,1')->name('app-pay.open');
+Route::get('app-pay/{id}/done', [App\Http\Controllers\AppPaymentsController::class, 'done'])->where('id', '(evc|trk|rvc)_[0-9]+_[a-z0-9]{10}')->name('app-pay.done');
+Route::get('app-pay/{id}/failed', [App\Http\Controllers\AppPaymentsController::class, 'failed'])->where('id', '(evc|trk|rvc)_[0-9]+_[a-z0-9]{10}')->name('app-pay.failed');
+Route::get('app/return/{id}', [App\Http\Controllers\AppPaymentsController::class, 'back'])->where('id', '(evc|trk|rvc)_[0-9]+_[a-z0-9]{10}')->name('app-pay.return');
 // F98: a signed-in customer's region choice, kept on the account (users/{uid}.selectedRegionId)
 Route::get('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'show'])->middleware('throttle:30,1')->name('region.choice');
 Route::post('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'save'])->middleware('throttle:20,1')->name('region.choice.save');

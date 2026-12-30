@@ -64,6 +64,46 @@
                         </form>
                     @endif
                 </div>
+                @php
+                    $vfee = \App\Services\RealEstateVisitShop::hasFee($r + ['kind' => $kind]);
+                    $vps = \App\Services\RealEstateVisitShop::payStatus($r);
+                    $vterms = \App\Services\RealEstateVisitShop::cancelTerms($r + ['kind' => $kind]);
+                    $vcur = strtoupper((string)($r['visitFee']['currency'] ?? $cur));
+                    $vby = \App\Services\RealEstateVisitShop::payBy($r);
+                    $vrep = is_array($r['visitReport'] ?? null) ? $r['visitReport'] : null;
+                @endphp
+                @if ($kind === 'visit' && ($vfee || $vterms))
+                    {{-- F100: the visit fee: pay to confirm, or a proof; cancel (24 h rule); report a no-show (72 h) --}}
+                    <div class="mt-3 pt-2 border-top re-visit-fee-box" id="visit_{{ $id }}">
+                        @if ($vfee)
+                            <div class="d-flex flex-wrap align-items-center" style="gap:8px">
+                                <span class="small">{{ trans('lang.re_visit_fee') }}: <strong>{{ RealEstateShop::price($r['visitFee']['amount'], $currencies[$vcur] ?? [], $vcur) }}</strong></span>
+                                <span class="badge badge-{{ ['paid' => 'success', 'paid_outside' => 'success', 'proof_sent' => 'info', 'refunded' => 'secondary'][$vps] ?? 'warning' }} re-visit-pay">{{ trans('lang.re_visit_pay_' . $vps) }}</span>
+                                @if (\App\Services\RealEstateVisitShop::canPay($r + ['kind' => $kind]))
+                                    <span class="small text-danger">{{ trans('lang.re_visit_pay_before', ['date' => $vby ? $vby->setTimezone(new DateTimeZone(config('app.timezone')))->format('d M Y, H:i') : '']) }}</span>
+                                    <a href="{{ route('re.visit', $id) }}" class="btn btn-sm btn-primary ml-auto re-visit-pay-btn">{{ trans('lang.re_visit_pay_to_confirm') }}</a>
+                                @elseif ($vps === 'proof_sent')<span class="small text-muted">{{ trans('lang.re_visit_proof_waiting') }}</span>
+                                @elseif (in_array($vps, ['paid', 'paid_outside'], true) && $st === 'visit_planned')<span class="small text-success">{{ trans('lang.re_visit_confirmed') }}</span>@endif
+                            </div>
+                        @endif
+                        @if ($vterms)
+                            <form method="POST" action="{{ route('re.visit.cancel', $id) }}" class="mt-2 re-visit-cancel-form" onsubmit="return confirm({{ json_encode(trans('lang.re_visit_cancel_confirm_' . $vterms)) }})">@csrf
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{{ trans('lang.re_visit_cancel') }}</button>
+                                <span class="small text-muted ml-2">{{ trans('lang.re_visit_cancel_terms_' . $vterms) }}</span>
+                            </form>
+                        @endif
+                        @if (\App\Services\RealEstateVisitShop::canReport($r + ['kind' => $kind]))
+                            <form method="POST" action="{{ route('re.visit.report', $id) }}" class="mt-2 re-visit-report-form">@csrf
+                                <label class="small mb-1">{{ trans('lang.re_visit_report_title') }}</label>
+                                <div class="d-flex" style="gap:8px"><input type="text" name="reason" class="form-control form-control-sm" maxlength="1000" required placeholder="{{ trans('lang.re_visit_report_ph') }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning">{{ trans('lang.re_visit_report_send') }}</button></div>
+                            </form>
+                        @endif
+                        @if ($vrep)
+                            <div class="small mt-2 re-visit-report-state">{{ trans('lang.re_visit_report_state_' . (in_array($vrep['decision'] ?? '', ['refunded', 'closed'], true) ? $vrep['decision'] : 'open')) }}@if (!empty($vrep['note'])) · {{ $vrep['note'] }}@endif</div>
+                        @endif
+                    </div>
+                @endif
             </div>
         @empty
             @if (!$reservations)

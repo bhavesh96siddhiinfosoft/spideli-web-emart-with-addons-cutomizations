@@ -81,6 +81,51 @@ class AppPaymentsController extends Controller
         });
     }
 
+    /* ---- F100: Real Estate visit fees (the payment itself is kind "re_visit_fee" of /start) ---- */
+
+    /** A RuntimeException of RealEstateVisitShop: 404 for an unknown request, else 409 not_possible with its message. */
+    protected function visitAction(Request $request, callable $fn)
+    {
+        $this->lang($request);
+        try {
+            $uid = $this->uid($request);
+            return response()->json(['status' => 'okay'] + $fn($uid));
+        } catch (AppPaymentError $e) {
+            return $this->error($e->httpStatus, $e->errorCode, $e->extra);
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() === trans('lang.re_request_unknown')) {
+                return $this->error(404, 'not_found');
+            }
+            return response()->json(['status' => 'error', 'code' => 'not_possible', 'message' => $e->getMessage()], 409);
+        } catch (\Throwable $e) {
+            Log::error('App payments API (visit)', ['error' => $e->getMessage()]);
+            return $this->error(503, 'try_again');
+        }
+    }
+
+    public function visitProof(Request $request, $id)
+    {
+        return $this->visitAction($request, function ($uid) use ($request, $id) {
+            \App\Services\RealEstateVisitShop::sendProof($id, $uid, (string)$request->input('proofUrl', ''), (string)$request->input('note', ''));
+            return ['propertyRequestId' => (string)$id, 'paymentStatus' => 'proof_sent'];
+        });
+    }
+
+    public function visitCancel(Request $request, $id)
+    {
+        return $this->visitAction($request, function ($uid) use ($id) {
+            return ['propertyRequestId' => (string)$id, 'terms' => \App\Services\RealEstateVisitShop::cancelVisit($id, $uid)];
+        });
+    }
+
+    public function visitReport(Request $request, $id)
+    {
+        return $this->visitAction($request, function ($uid) use ($request, $id) {
+            \App\Services\RealEstateVisitShop::reportNoShow($id, $uid, (string)$request->input('reason', ''));
+            return ['propertyRequestId' => (string)$id, 'reported' => true];
+        });
+    }
+
     /* ---- the in-app browser ---- */
 
     public function open(Request $request, $id)

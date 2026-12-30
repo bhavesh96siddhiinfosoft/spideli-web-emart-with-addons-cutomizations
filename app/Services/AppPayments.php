@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Log;
  */
 class AppPayments extends RealEstateRentShop
 {
-    const KINDS = ['event_tickets', 'travel_booking'];
+    const KINDS = ['event_tickets', 'travel_booking', 're_visit_fee'];   // re_visit_fee: F100 (Real Estate visit fees)
     const GATEWAY_KEYS = ['mycoolpay', 'mypvit', 'sebpay_cm', 'sebpay_gn', 'pispi'];
     const REQUEST_ID = '/^[A-Za-z0-9-]{8,64}$/';
     const REQUEST_TTL = 86400;
@@ -183,6 +183,26 @@ class AppPayments extends RealEstateRentShop
         return [$offer, $offer['passengers'], $item];
     }
 
+    /** F100: a Real Estate visit fee: [offer, item json]. */
+    protected static function visitItem($uid, array $in)
+    {
+        $rid = (string)($in['propertyRequestId'] ?? '');
+        try {
+            $r = RealEstateVisitShop::ownVisit($rid, $uid);
+        } catch (\RuntimeException $e) {
+            throw self::err(404, 'not_found');
+        }
+        try {
+            $offer = RealEstateVisitShop::visitOffer($rid, $uid);
+        } catch (\RuntimeException $e) {
+            throw self::err(409, 'visit_not_payable');
+        }
+        $iso = function ($d) { return $d instanceof \DateTimeInterface ? \DateTimeImmutable::createFromInterface($d)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z') : null; };
+        $item = ['kind' => 're_visit_fee', 'propertyRequestId' => $rid, 'propertyId' => (string)($r['propertyId'] ?? ''), 'propertyTitle' => (string)($offer['property']['title'] ?? ''),
+            'visitAt' => $iso($offer['visitAt']), 'payBy' => $iso($offer['payBy']), 'amount' => $offer['amount'], 'currency' => $offer['currency'], 'regionId' => $offer['regionId']];
+        return [$offer, $item];
+    }
+
     /** Every method with available / reason; the wallet with the balance. */
     protected static function methodList(array $offer, array $customer)
     {
@@ -212,6 +232,10 @@ class AppPayments extends RealEstateRentShop
         if ($kind === 'event_tickets') {
             [$offer, $holders, $item, $buyer] = self::eventItem($in, $customer, $start);
             return compact('kind', 'customer', 'offer', 'holders', 'item', 'buyer');
+        }
+        if ($kind === 're_visit_fee') {
+            [$offer, $item] = self::visitItem($uid, $in);
+            return compact('kind', 'customer', 'offer', 'item');
         }
         [$offer, $rows, $item] = self::travelItem($in, $start);
         return compact('kind', 'customer', 'offer', 'rows', 'item');
@@ -269,7 +293,9 @@ class AppPayments extends RealEstateRentShop
         }
         $extra = ['source' => 'app', 'requestId' => $requestId, 'appPayKeyHash' => hash('sha256', $payKey)];
         try {
-            if ($x['kind'] === 'event_tickets') {
+            if ($x['kind'] === 're_visit_fee') {
+                $out = RealEstateVisitShop::visitCheckout($x['item']['propertyRequestId'], $uid, $method, $extra);
+            } elseif ($x['kind'] === 'event_tickets') {
                 $out = EventShop::eventCheckout($x['offer']['eventId'], array_map(function ($it) { return $it['quantity']; },
                     array_column($x['offer']['items'], null, 'ticketTypeId')), $uid, $method, $extra + ['holderNames' => $x['holders'], 'buyerName' => $x['buyer']]);
             } else {
@@ -285,12 +311,14 @@ class AppPayments extends RealEstateRentShop
             try {
                 if ($x['kind'] === 'event_tickets') {
                     EventShop::completeEvent($id, $uid);
+                } elseif ($x['kind'] === 're_visit_fee') {
+                    RealEstateVisitShop::completeVisit($id, $uid);
                 } else {
                     TravelShop::completeTravel($id, $uid);
                 }
             } catch (\RuntimeException $e) {
                 // nothing was taken (the wallet is debited only in the completing transaction)
-                $x['kind'] === 'event_tickets' ? EventShop::failEventCheckout($id, $uid, $e->getMessage()) : TravelShop::failTravel($id, $uid, $e->getMessage());
+                self::failAny($x['kind'], $id, $uid, $e->getMessage());
             }
         }
         return self::show($uid, $id, $payKey);
@@ -299,9 +327,13 @@ class AppPayments extends RealEstateRentShop
     /** An app checkout still open (created / paying, not expired) for the same customer and event / departure. */
     protected static function openPayment($uid, array $x)
     {
-        $rows = $x['kind'] === 'event_tickets'
-            ? EventShop::query('event_checkouts', ['customerId' => (string)$uid, 'eventId' => (string)$x['offer']['eventId']], 100)
-            : EventShop::query('tr_checkouts', ['customerId' => (string)$uid, 'departureId' => (string)$x['item']['departureId']], 100);
+        if ($x['kind'] === 're_visit_fee') {
+            $rows = EventShop::query('re_visit_checkouts', ['customerId' => (string)$uid, 'reRequestId' => (string)$x['item']['propertyRequestId']], 100);
+        } else {
+            $rows = $x['kind'] === 'event_tickets'
+                ? EventShop::query('event_checkouts', ['customerId' => (string)$uid, 'eventId' => (string)$x['offer']['eventId']], 100)
+                : EventShop::query('tr_checkouts', ['customerId' => (string)$uid, 'departureId' => (string)$x['item']['departureId']], 100);
+        }
         foreach ($rows as $id => $c) {
             if (($c['source'] ?? '') === 'app' && in_array($c['status'] ?? '', ['created', 'paying'], true)
                 && time() - self::ts($c['createdAt'] ?? null) < self::CHECKOUT_MAX_AGE) {
@@ -328,13 +360,34 @@ class AppPayments extends RealEstateRentShop
         if (preg_match(TravelShop::CHECKOUT_ID, (string)$id)) {
             return 'travel_booking';
         }
+        if (preg_match(RealEstateVisitShop::VISIT_CHECKOUT_ID, (string)$id)) {
+            return 're_visit_fee';
+        }
         return null;
+    }
+
+    /** The collection of a kind's checkouts. */
+    protected static function checkoutCollection($kind)
+    {
+        return ['event_tickets' => 'event_checkouts', 'travel_booking' => 'tr_checkouts', 're_visit_fee' => 're_visit_checkouts'][$kind] ?? '';
+    }
+
+    /** Marks a checkout of any kind failed (or paid_not_credited). */
+    protected static function failAny($kind, $id, $uid, $why, $status = 'failed', $ref = '')
+    {
+        if ($kind === 'event_tickets') {
+            EventShop::failEventCheckout($id, $uid, $why, $status, $ref);
+        } elseif ($kind === 're_visit_fee') {
+            RealEstateVisitShop::failVisit($id, $uid, $why, $status, $ref);
+        } else {
+            TravelShop::failTravel($id, $uid, $why, $status, $ref);
+        }
     }
 
     protected static function appCheckout($id)
     {
         $kind = self::kindOf($id);
-        $c = $kind ? self::get(($kind === 'event_tickets' ? 'event_checkouts/' : 'tr_checkouts/') . $id) : null;
+        $c = $kind ? self::get(self::checkoutCollection($kind) . '/' . $id) : null;
         return $c ? [$kind, $c] : [null, null];
     }
 
@@ -351,12 +404,16 @@ class AppPayments extends RealEstateRentShop
         $out = ['kind' => $kind, 'checkoutId' => (string)$id, 'method' => (string)($c['method'] ?? '')];
         if ($status === 'completed') {
             $out['state'] = 'completed';
-            $out['result'] = $kind === 'event_tickets'
-                ? ['orderId' => (string)($c['orderId'] ?? ''), 'ticketIds' => array_values((array)((self::get('event_orders/' . ($c['orderId'] ?? '')) ?: [])['ticketIds'] ?? []))]
-                : ['code' => (string)($c['bookingId'] ?? '')];
+            if ($kind === 'event_tickets') {
+                $out['result'] = ['orderId' => (string)($c['orderId'] ?? ''), 'ticketIds' => array_values((array)((self::get('event_orders/' . ($c['orderId'] ?? '')) ?: [])['ticketIds'] ?? []))];
+            } elseif ($kind === 're_visit_fee') {
+                $out['result'] = ['propertyRequestId' => (string)($c['reRequestId'] ?? '')];
+            } else {
+                $out['result'] = ['code' => (string)($c['bookingId'] ?? '')];
+            }
         } elseif ($status === 'refunded_sold_out' || $status === 'refunded_full') {
             $out['state'] = 'refunded_sold_out';
-            $out['failureReason'] = $kind === 'travel_booking' ? 'seats_gone' : 'sold_out';
+            $out['failureReason'] = ['travel_booking' => 'seats_gone', 're_visit_fee' => 'visit_not_payable'][$kind] ?? 'sold_out';
         } elseif ($status === 'paid_not_credited') {
             $out['state'] = 'paid_not_credited';
         } elseif ($status === 'failed') {
@@ -391,9 +448,10 @@ class AppPayments extends RealEstateRentShop
         $customer = self::get('users/' . $c['customerId']) ?: [];
         $who = ['name' => trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? '')), 'email' => (string)($customer['email'] ?? ''),
             'phone' => (string)($customer['phoneNumber'] ?? '')];
-        $flow = $kind === 'event_tickets' ? EventShop::EVENT_FLOW : TravelShop::FLOW;
+        $flow = ['event_tickets' => EventShop::EVENT_FLOW, 'travel_booking' => TravelShop::FLOW, 're_visit_fee' => RealEstateVisitShop::VISIT_FLOW][$kind];
         $amount = (float)($kind === 'event_tickets' ? $c['total'] : $c['amount']);
-        $reason = $kind === 'event_tickets' ? 'Spideli tickets: ' . mb_substr((string)($c['eventTitle'] ?? ''), 0, 60) : 'Spideli Travel';
+        $reason = ['event_tickets' => 'Spideli tickets: ' . mb_substr((string)($c['eventTitle'] ?? ''), 0, 60), 'travel_booking' => 'Spideli Travel',
+            're_visit_fee' => 'Spideli visit: ' . mb_substr((string)($c['propertyTitle'] ?? ''), 0, 60)][$kind];
         $ok = route('app-pay.done', $id);
         $ko = route('app-pay.failed', $id);
         $cur = (string)$c['currency'];
@@ -418,19 +476,19 @@ class AppPayments extends RealEstateRentShop
         if (in_array($c['status'] ?? '', ['completed', 'refunded_sold_out', 'refunded_full'], true)) {
             return (string)$c['status'];
         }
-        $paid = $kind === 'event_tickets' ? EventShop::eventProof((string)$c['method'], $query) : TravelShop::proof((string)$c['method'], $query);
+        $paid = $kind === 'event_tickets' ? EventShop::eventProof((string)$c['method'], $query)
+            : ($kind === 're_visit_fee' ? RealEstateVisitShop::visitProof((string)$c['method'], $query) : TravelShop::proof((string)$c['method'], $query));
         if (!$paid) {
             return 'not_confirmed';
         }
         try {
-            $done = $kind === 'event_tickets' ? EventShop::completeEvent($id, $uid, $paid) : TravelShop::completeTravel($id, $uid, $paid);
+            $done = $kind === 'event_tickets' ? EventShop::completeEvent($id, $uid, $paid)
+                : ($kind === 're_visit_fee' ? RealEstateVisitShop::completeVisit($id, $uid, $paid) : TravelShop::completeTravel($id, $uid, $paid));
             return (string)($done['status'] ?? 'completed');
         } catch (\Throwable $e) {
             // paid at the gateway but not completed here: kept for the admin, never charged twice
             Log::error('App payment paid but not completed', ['checkout' => $id, 'error' => $e->getMessage()]);
-            $kind === 'event_tickets'
-                ? EventShop::failEventCheckout($id, $uid, $e->getMessage(), 'paid_not_credited', (string)($paid['reference'] ?? ''))
-                : TravelShop::failTravel($id, $uid, $e->getMessage(), 'paid_not_credited', (string)($paid['reference'] ?? ''));
+            self::failAny($kind, $id, $uid, $e->getMessage(), 'paid_not_credited', (string)($paid['reference'] ?? ''));
             return 'paid_not_credited';
         }
     }
@@ -442,6 +500,6 @@ class AppPayments extends RealEstateRentShop
         if (!$c || ($c['source'] ?? '') !== 'app') {
             return;
         }
-        $kind === 'event_tickets' ? EventShop::failEventCheckout($id, (string)$c['customerId'], $why) : TravelShop::failTravel($id, (string)$c['customerId'], $why);
+        self::failAny($kind, $id, (string)$c['customerId'], $why);
     }
 }
