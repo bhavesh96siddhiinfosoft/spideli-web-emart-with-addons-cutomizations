@@ -1,0 +1,447 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Log;
+
+/**
+ * F102 (client points 102-103; the app developer's APP-SPEC-F102-IN-APP-PAY-EVENTS-TRAVEL.md, option B): the Spideli app
+ * pays inside the app for event tickets and Travel one-way tickets. The app calls a JSON API with the customer's Firebase
+ * ID token; this server prices and checks everything and writes the documents exactly as the website's pages do (the
+ * EventShop / TravelShop code behind them). The app never sends a price and never writes a checkout, ticket, booking,
+ * wallet line or balance.
+ *
+ *  POST /api/app-payments/methods   the item priced by the server, and the payment methods (wallet with its balance)
+ *  POST /api/app-payments/start     pays: by wallet at once; by a gateway, answers a paymentUrl (our /app-pay/{id} page,
+ *                                   opened in the app's in-app browser: it starts the gateway in that browser's session,
+ *                                   and the gateway comes back to /app-pay/{id}/done, which completes the checkout and
+ *                                   goes to /app/return/{id})
+ *  GET  /api/app-payments/{id}      the checkout's state and result
+ *
+ * requestId: the same requestId from the same customer within 24 h gets the first answer, never a second payment
+ * (app_payment_requests/{apr_hash}, server only). One open payment per customer and event / departure.
+ * Travel: one-way only (return journeys, client point 96, are on hold): a return answers 409 return_not_valid.
+ */
+class AppPayments extends RealEstateRentShop
+{
+    const KINDS = ['event_tickets', 'travel_booking'];
+    const GATEWAY_KEYS = ['mycoolpay', 'mypvit', 'sebpay_cm', 'sebpay_gn', 'pispi'];
+    const REQUEST_ID = '/^[A-Za-z0-9-]{8,64}$/';
+    const REQUEST_TTL = 86400;
+    const MAX_HOLDER = 80;
+
+    public static function err($http, $code, array $extra = [])
+    {
+        return new AppPaymentError($http, $code, $extra);
+    }
+
+    /* ------------------------------------------------------------ the customer */
+
+    /** users/{uid} exists, is a customer and is active; else 403 not_allowed. */
+    public static function customer($uid)
+    {
+        $u = preg_match('/^[A-Za-z0-9_-]{1,128}$/', (string)$uid) ? self::get('users/' . $uid) : null;
+        if (!$u || ($u['role'] ?? '') !== 'customer' || ($u['active'] ?? false) !== true || ($u['isDeleted'] ?? false) === true) {
+            throw self::err(403, 'not_allowed');
+        }
+        return $u;
+    }
+
+    /* ------------------------------------------------------------ the items */
+
+    /** Events: [offer, holderNames, item json]. $start: the /start body (holder names checked). */
+    protected static function eventItem(array $in, array $customer, $start)
+    {
+        $eventId = (string)($in['eventId'] ?? '');
+        try {
+            $d = EventShop::event($eventId);
+        } catch (\RuntimeException $e) {
+            throw self::err(404, 'not_found');
+        }
+        if (!in_array($d['state'], ['available', 'almost_sold_out'], true)) {
+            throw self::err(409, 'event_not_on_sale');
+        }
+        if (!preg_match('/^[A-Z]{3}$/', $d['currency'])) {
+            throw self::err(422, 'region_unknown');
+        }
+        $rows = $in['items'] ?? null;
+        if (!is_array($rows) || !$rows || count($rows) > 20) {
+            throw self::err(422, 'bad_request');
+        }
+        $quantities = [];
+        $holders = [];
+        $buyer = mb_substr(trim((string)($in['buyerName'] ?? '')), 0, self::MAX_HOLDER);
+        if ($buyer === '') {
+            $buyer = trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? ''));
+        }
+        foreach ($rows as $row) {
+            $tid = is_array($row) ? (string)($row['ticketTypeId'] ?? '') : '';
+            $q = is_array($row) ? ($row['quantity'] ?? null) : null;
+            if ($tid === '' || !is_int($q) || $q < 1 || isset($quantities[$tid])) {
+                throw self::err(422, 'bad_request');
+            }
+            $t = $d['types'][$tid] ?? null;
+            if (!$t || !$t['isActive']) {
+                throw self::err(422, 'bad_request');
+            }
+            if ($q > $t['left']) {
+                throw self::err(409, 'not_enough_tickets', ['ticketTypeId' => $tid, 'left' => (int)$t['left']]);
+            }
+            $quantities[$tid] = $q;
+            if ($start) {
+                $names = $row['holderNames'] ?? [];
+                if (!is_array($names) || count($names) > $q) {
+                    throw self::err(422, 'bad_request');
+                }
+                $list = [];
+                for ($i = 0; $i < $q; $i++) {
+                    $n = isset($names[$i]) ? trim((string)$names[$i]) : '';
+                    if (mb_strlen($n) > self::MAX_HOLDER) {
+                        throw self::err(422, 'bad_request');
+                    }
+                    $list[] = $n !== '' ? $n : $buyer;
+                }
+                $holders[$tid] = $list;
+            }
+        }
+        $max = max(1, (int)($d['event']['maxPerOrder'] ?? 10));
+        if (array_sum($quantities) > $max) {
+            throw self::err(422, 'bad_request', ['max' => $max]);
+        }
+        try {
+            $offer = EventShop::ticketOffer($eventId, $quantities);
+        } catch (\RuntimeException $e) {
+            throw self::err(409, 'event_not_on_sale');
+        }
+        $item = ['kind' => 'event_tickets', 'eventId' => $offer['eventId'], 'title' => (string)($offer['event']['title'] ?? ''),
+            'currency' => $offer['currency'], 'regionId' => $offer['regionId'],
+            'lines' => array_map(function ($it) {
+                return ['ticketTypeId' => $it['ticketTypeId'], 'name' => $it['name'], 'unitPrice' => $it['price'], 'quantity' => $it['quantity'], 'amount' => $it['amount']];
+            }, $offer['items']),
+            'amount' => $offer['total']];
+        return [$offer + ['amount' => $offer['total']], $holders, $item, $buyer];
+    }
+
+    /** Travel one-way: [offer, rows, item json]. $start: passengers are the list; else their number. */
+    protected static function travelItem(array $in, $start)
+    {
+        if (!empty($in['trip']) && $in['trip'] !== 'one_way' || !empty($in['returnDepartureId']) || !empty($in['returnOpen'])) {
+            throw self::err(409, 'return_not_valid');   // return journeys (client point 96) are not available yet
+        }
+        $departureId = (string)($in['departureId'] ?? '');
+        $dep = preg_match(self::DOC, $departureId) ? TravelShop::departure($departureId) : null;
+        $section = $dep && preg_match(self::DOC, (string)($dep['sectionId'] ?? '')) ? self::get('sections/' . $dep['sectionId']) : null;
+        if (!$dep || ($section['serviceTypeFlag'] ?? '') !== TravelShop::FLAG) {
+            throw self::err(404, 'not_found');
+        }
+        if (!TravelShop::onSale($dep, $dep['company'])) {
+            throw self::err(409, 'departure_not_on_sale');
+        }
+        $classKey = (string)($in['classKey'] ?? '');
+        $class = null;
+        foreach ((array)($dep['classes'] ?? []) as $c) {
+            if (($c['key'] ?? '') === $classKey) {
+                $class = $c;
+            }
+        }
+        if (!$class) {
+            throw self::err(422, 'bad_request');
+        }
+        if ($start) {
+            $rows = $in['passengers'] ?? null;
+            if (!is_array($rows) || !$rows || count($rows) > TravelShop::MAX_PASSENGERS) {
+                throw self::err(422, 'bad_request');
+            }
+            foreach ($rows as $p) {
+                if (!is_array($p) || trim((string)($p['name'] ?? '')) === '' || mb_strlen(trim((string)$p['name'])) > 80) {
+                    throw self::err(422, 'bad_request');
+                }
+            }
+            $count = count($rows);
+        } else {
+            $count = $in['passengers'] ?? null;
+            if (!is_int($count) || $count < 1 || $count > TravelShop::MAX_PASSENGERS) {
+                throw self::err(422, 'bad_request');
+            }
+            $rows = array_fill(0, $count, ['name' => 'Passenger', 'phone' => '']);
+        }
+        $left = (int)($dep['left'][$classKey] ?? 0);
+        if ($left < $count) {
+            throw self::err(409, 'not_enough_seats', ['left' => $left]);
+        }
+        try {
+            $offer = TravelShop::bookingOffer($departureId, $classKey, $rows);
+        } catch (\RuntimeException $e) {
+            throw self::err(409, 'departure_not_on_sale');
+        }
+        $at = $dep['departAt'] ?? null;
+        $item = ['kind' => 'travel_booking', 'departureId' => $departureId, 'from' => TravelShop::city($dep['from'] ?? ''), 'to' => TravelShop::city($dep['to'] ?? ''),
+            'departAt' => $at instanceof \DateTimeInterface ? $at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z') : null,
+            'companyName' => (string)($dep['company']['name'] ?? ''), 'classKey' => $classKey, 'className' => (string)($class['name'] ?? $classKey),
+            'passengers' => $count, 'tripType' => 'one_way', 'unitPrice' => $class['price'] + 0, 'amount' => $offer['amount'],
+            'currency' => $offer['currency'], 'regionId' => $offer['regionId']];
+        return [$offer, $offer['passengers'], $item];
+    }
+
+    /** Every method with available / reason; the wallet with the balance. */
+    protected static function methodList(array $offer, array $customer)
+    {
+        $offered = ProviderSubscription::methods($offer);
+        $balance = self::number($customer['wallet_amount'] ?? 0);
+        $out = [['method' => 'wallet', 'available' => $balance + 0.0001 >= (float)$offer['amount'], 'balance' => $balance, 'currency' => $offer['currency']]
+            + ($balance + 0.0001 >= (float)$offer['amount'] ? [] : ['reason' => 'wallet_low'])];
+        foreach (self::GATEWAY_KEYS as $gw) {
+            if (isset($offered[$gw])) {
+                $out[] = ['method' => $gw, 'available' => true];
+                continue;
+            }
+            $s = self::get('settings/' . self::GATEWAYS[$gw][0]) ?: [];
+            $on = ($s['isEnabled'] ?? null) === true || ($s['enable'] ?? null) === true;
+            $out[] = ['method' => $gw, 'available' => false, 'reason' => $on ? 'not_available' : 'not_set_up'];
+        }
+        return $out;
+    }
+
+    protected static function item($uid, array $in, $start)
+    {
+        $kind = (string)($in['kind'] ?? '');
+        if (!in_array($kind, self::KINDS, true)) {
+            throw self::err(422, 'bad_request');
+        }
+        $customer = self::customer($uid);
+        if ($kind === 'event_tickets') {
+            [$offer, $holders, $item, $buyer] = self::eventItem($in, $customer, $start);
+            return compact('kind', 'customer', 'offer', 'holders', 'item', 'buyer');
+        }
+        [$offer, $rows, $item] = self::travelItem($in, $start);
+        return compact('kind', 'customer', 'offer', 'rows', 'item');
+    }
+
+    /* ------------------------------------------------------------ the API */
+
+    public static function apiMethods($uid, array $in)
+    {
+        $x = self::item($uid, $in, false);
+        return ['item' => $x['item'], 'methods' => self::methodList($x['offer'], $x['customer'])];
+    }
+
+    public static function apiStart($uid, array $in)
+    {
+        $requestId = (string)($in['requestId'] ?? '');
+        if (!preg_match(self::REQUEST_ID, $requestId)) {
+            throw self::err(422, 'bad_request');
+        }
+        $rid = 'apr_' . substr(hash('sha256', $uid . '|' . $requestId), 0, 40);
+        $earlier = self::get('app_payment_requests/' . $rid);
+        if ($earlier && time() - self::ts($earlier['createdAt'] ?? null) < self::REQUEST_TTL) {
+            if (!empty($earlier['checkoutId'])) {
+                return self::show($uid, (string)$earlier['checkoutId'], (string)($earlier['payKey'] ?? ''));
+            }
+            if (!empty($earlier['errorCode'])) {
+                throw self::err((int)($earlier['errorHttp'] ?? 409), (string)$earlier['errorCode'], (array)($earlier['errorExtra'] ?? []));
+            }
+            throw self::err(409, 'try_again');   // the first call is still running
+        }
+        $x = self::item($uid, $in, true);
+        $method = (string)($in['method'] ?? '');
+        $offered = ProviderSubscription::methods($x['offer']);
+        if ($method !== 'wallet' && !in_array($method, self::GATEWAY_KEYS, true) || !isset($offered[$method])) {
+            throw self::err(422, 'method_not_offered');
+        }
+        if ($method === 'wallet' && self::number($x['customer']['wallet_amount'] ?? 0) + 0.0001 < (float)$x['offer']['amount']) {
+            throw self::err(409, 'wallet_low');
+        }
+        $open = self::openPayment($uid, $x);
+        if ($open) {
+            throw self::err(409, 'payment_in_progress', ['checkoutId' => $open]);
+        }
+        // reserve the requestId (a second identical call waits for this one)
+        if ($earlier) {
+            self::http()->delete(self::base() . '/app_payment_requests/' . $rid);
+        }
+        $payKey = self::random(32);
+        $r = self::http()->post(self::base() . '/app_payment_requests?documentId=' . $rid, ['fields' => array_map([self::class, 'encode'], [
+            'uid' => (string)$uid, 'requestId' => $requestId, 'kind' => $x['kind'], 'method' => $method, 'payKey' => $payKey,
+            'createdAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+        ])]);
+        if (!$r->successful()) {
+            throw self::err(409, 'try_again');
+        }
+        $extra = ['source' => 'app', 'requestId' => $requestId, 'appPayKeyHash' => hash('sha256', $payKey)];
+        try {
+            if ($x['kind'] === 'event_tickets') {
+                $out = EventShop::eventCheckout($x['offer']['eventId'], array_map(function ($it) { return $it['quantity']; },
+                    array_column($x['offer']['items'], null, 'ticketTypeId')), $uid, $method, $extra + ['holderNames' => $x['holders'], 'buyerName' => $x['buyer']]);
+            } else {
+                $out = TravelShop::bookCheckout($x['item']['departureId'], $x['item']['classKey'], $x['rows'], $uid, $method, $extra);
+            }
+        } catch (\RuntimeException $e) {
+            self::requestError($rid, 409, 'try_again');
+            throw self::err(409, 'try_again');
+        }
+        $id = $out['checkoutId'];
+        self::patch('app_payment_requests/' . $rid, ['checkoutId' => $id]);
+        if ($method === 'wallet') {
+            try {
+                if ($x['kind'] === 'event_tickets') {
+                    EventShop::completeEvent($id, $uid);
+                } else {
+                    TravelShop::completeTravel($id, $uid);
+                }
+            } catch (\RuntimeException $e) {
+                // nothing was taken (the wallet is debited only in the completing transaction)
+                $x['kind'] === 'event_tickets' ? EventShop::failEventCheckout($id, $uid, $e->getMessage()) : TravelShop::failTravel($id, $uid, $e->getMessage());
+            }
+        }
+        return self::show($uid, $id, $payKey);
+    }
+
+    /** An app checkout still open (created / paying, not expired) for the same customer and event / departure. */
+    protected static function openPayment($uid, array $x)
+    {
+        $rows = $x['kind'] === 'event_tickets'
+            ? EventShop::query('event_checkouts', ['customerId' => (string)$uid, 'eventId' => (string)$x['offer']['eventId']], 100)
+            : EventShop::query('tr_checkouts', ['customerId' => (string)$uid, 'departureId' => (string)$x['item']['departureId']], 100);
+        foreach ($rows as $id => $c) {
+            if (($c['source'] ?? '') === 'app' && in_array($c['status'] ?? '', ['created', 'paying'], true)
+                && time() - self::ts($c['createdAt'] ?? null) < self::CHECKOUT_MAX_AGE) {
+                return (string)$id;
+            }
+        }
+        return null;
+    }
+
+    protected static function requestError($rid, $http, $code)
+    {
+        try {
+            self::patch('app_payment_requests/' . $rid, ['errorHttp' => (int)$http, 'errorCode' => (string)$code]);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /** The checkout's kind from its id, or null. */
+    public static function kindOf($id)
+    {
+        if (preg_match(EventShop::CHECKOUT_ID, (string)$id)) {
+            return 'event_tickets';
+        }
+        if (preg_match(TravelShop::CHECKOUT_ID, (string)$id)) {
+            return 'travel_booking';
+        }
+        return null;
+    }
+
+    protected static function appCheckout($id)
+    {
+        $kind = self::kindOf($id);
+        $c = $kind ? self::get(($kind === 'event_tickets' ? 'event_checkouts/' : 'tr_checkouts/') . $id) : null;
+        return $c ? [$kind, $c] : [null, null];
+    }
+
+    /** GET /{id}: the payer's own app checkout; $payKey only to repeat the paymentUrl of /start. */
+    public static function show($uid, $id, $payKey = '')
+    {
+        [$kind, $c] = self::appCheckout($id);
+        if (!$c || (string)($c['customerId'] ?? '') !== (string)$uid || ($c['source'] ?? '') !== 'app') {
+            throw self::err(404, 'checkout_not_found');
+        }
+        $status = (string)($c['status'] ?? '');
+        $created = self::ts($c['createdAt'] ?? null);
+        $expires = $created + self::CHECKOUT_MAX_AGE;
+        $out = ['kind' => $kind, 'checkoutId' => (string)$id, 'method' => (string)($c['method'] ?? '')];
+        if ($status === 'completed') {
+            $out['state'] = 'completed';
+            $out['result'] = $kind === 'event_tickets'
+                ? ['orderId' => (string)($c['orderId'] ?? ''), 'ticketIds' => array_values((array)((self::get('event_orders/' . ($c['orderId'] ?? '')) ?: [])['ticketIds'] ?? []))]
+                : ['code' => (string)($c['bookingId'] ?? '')];
+        } elseif ($status === 'refunded_sold_out' || $status === 'refunded_full') {
+            $out['state'] = 'refunded_sold_out';
+            $out['failureReason'] = $kind === 'travel_booking' ? 'seats_gone' : 'sold_out';
+        } elseif ($status === 'paid_not_credited') {
+            $out['state'] = 'paid_not_credited';
+        } elseif ($status === 'failed') {
+            $out['state'] = 'failed';
+            $out['failureReason'] = (string)($c['failureReason'] ?? '');
+        } elseif ($status === 'paying' && time() >= $expires) {
+            $out['state'] = 'failed';
+            $out['failureReason'] = 'expired';
+        } else {
+            $out['state'] = $status === 'paying' ? 'paying' : 'created';
+            $out['expiresAt'] = gmdate('Y-m-d\TH:i:s\Z', $expires);
+            if ($status === 'paying' && $payKey !== '' && hash_equals((string)($c['appPayKeyHash'] ?? ''), hash('sha256', $payKey))) {
+                $out['paymentUrl'] = route('app-pay.open', ['id' => $id, 'k' => $payKey]);
+                $out['returnUrlPrefix'] = url('app/return') . '/';
+            }
+        }
+        return $out;
+    }
+
+    /* ------------------------------------------------------------ the in-app browser pages */
+
+    /** /app-pay/{id}?k=…: the gateway's page url for an app checkout still paying (checked by its key). */
+    public static function open($id, $key)
+    {
+        [$kind, $c] = self::appCheckout($id);
+        if (!$c || ($c['source'] ?? '') !== 'app' || !hash_equals((string)($c['appPayKeyHash'] ?? ''), hash('sha256', (string)$key))) {
+            throw new \RuntimeException(trans('lang.apw_unknown'));
+        }
+        if (($c['status'] ?? '') !== 'paying' || time() - self::ts($c['createdAt'] ?? null) >= self::CHECKOUT_MAX_AGE) {
+            throw new \RuntimeException(trans('lang.apw_not_open'));
+        }
+        $customer = self::get('users/' . $c['customerId']) ?: [];
+        $who = ['name' => trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? '')), 'email' => (string)($customer['email'] ?? ''),
+            'phone' => (string)($customer['phoneNumber'] ?? '')];
+        $flow = $kind === 'event_tickets' ? EventShop::EVENT_FLOW : TravelShop::FLOW;
+        $amount = (float)($kind === 'event_tickets' ? $c['total'] : $c['amount']);
+        $reason = $kind === 'event_tickets' ? 'Spideli tickets: ' . mb_substr((string)($c['eventTitle'] ?? ''), 0, 60) : 'Spideli Travel';
+        $ok = route('app-pay.done', $id);
+        $ko = route('app-pay.failed', $id);
+        $cur = (string)$c['currency'];
+        switch ((string)$c['method']) {
+            case 'mycoolpay': return MyCoolPay::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'mypvit': return MyPVit::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'sebpay_cm': return Sebpay::start('cm', $flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'sebpay_gn': return Sebpay::start('gn', $flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'pispi': return PiSpi::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
+        }
+        throw new \RuntimeException(trans('lang.apw_unknown'));
+    }
+
+    /** The gateway's success page: completes the checkout (as the website's done pages). Returns its final status. */
+    public static function done($id, array $query)
+    {
+        [$kind, $c] = self::appCheckout($id);
+        if (!$c || ($c['source'] ?? '') !== 'app') {
+            return 'unknown';
+        }
+        $uid = (string)$c['customerId'];
+        if (in_array($c['status'] ?? '', ['completed', 'refunded_sold_out', 'refunded_full'], true)) {
+            return (string)$c['status'];
+        }
+        $paid = $kind === 'event_tickets' ? EventShop::eventProof((string)$c['method'], $query) : TravelShop::proof((string)$c['method'], $query);
+        if (!$paid) {
+            return 'not_confirmed';
+        }
+        try {
+            $done = $kind === 'event_tickets' ? EventShop::completeEvent($id, $uid, $paid) : TravelShop::completeTravel($id, $uid, $paid);
+            return (string)($done['status'] ?? 'completed');
+        } catch (\Throwable $e) {
+            // paid at the gateway but not completed here: kept for the admin, never charged twice
+            Log::error('App payment paid but not completed', ['checkout' => $id, 'error' => $e->getMessage()]);
+            $kind === 'event_tickets'
+                ? EventShop::failEventCheckout($id, $uid, $e->getMessage(), 'paid_not_credited', (string)($paid['reference'] ?? ''))
+                : TravelShop::failTravel($id, $uid, $e->getMessage(), 'paid_not_credited', (string)($paid['reference'] ?? ''));
+            return 'paid_not_credited';
+        }
+    }
+
+    /** The gateway's failure page. */
+    public static function failed($id, $why)
+    {
+        [$kind, $c] = self::appCheckout($id);
+        if (!$c || ($c['source'] ?? '') !== 'app') {
+            return;
+        }
+        $kind === 'event_tickets' ? EventShop::failEventCheckout($id, (string)$c['customerId'], $why) : TravelShop::failTravel($id, (string)$c['customerId'], $why);
+    }
+}

@@ -312,8 +312,12 @@ class EventShop extends ProviderSubscription
 
     /* ------------------------------------------------------------ checkout */
 
-    /** Opens a checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)]. */
-    public static function eventCheckout($eventId, array $quantities, $customerId, $method)
+    /**
+     * Opens a checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)].
+     * F102: $extra comes from the app API (AppPayments): source "app", requestId, holderNames {typeId: [names]}, buyerName,
+     * appPayKeyHash. An app checkout never starts the gateway here: the app's in-app browser opens /app-pay/{id}, which does.
+     */
+    public static function eventCheckout($eventId, array $quantities, $customerId, $method, array $extra = [])
     {
         $offer = self::ticketOffer($eventId, $quantities);
         $methods = self::methods($offer);
@@ -334,13 +338,14 @@ class EventShop extends ProviderSubscription
             'sectionId' => $offer['sectionId'], 'organizerId' => $offer['organizerId'],
             'status' => $method === 'wallet' ? 'created' : 'paying', 'source' => 'website',
         ];
+        $doc = $extra + $doc;   // F102: the app's fields (source "app", requestId, holderNames...)
         $r = self::http()->post(self::base() . '/event_checkouts?documentId=' . $id, [
             'fields' => array_map([self::class, 'encode'], $doc + ['createdAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]),
         ]);
         if (!$r->successful()) {
             throw new \RuntimeException(trans('lang.event_unavailable'));
         }
-        if ($method === 'wallet') {
+        if ($method === 'wallet' || ($doc['source'] ?? '') === 'app') {
             return ['checkoutId' => $id, 'redirect' => null];
         }
         $who = ['name' => $name, 'email' => (string)($customer['email'] ?? ''), 'phone' => (string)($customer['phoneNumber'] ?? '')];
@@ -514,7 +519,8 @@ class EventShop extends ProviderSubscription
                     $writes[] = ['update' => ['name' => self::name('event_tickets/' . $tid), 'fields' => array_map([self::class, 'encode'], [
                         'id' => $tid, 'orderId' => $orderId, 'eventId' => (string)$c['eventId'], 'eventTitle' => (string)($c['eventTitle'] ?? ''),
                         'ticketTypeId' => (string)$it['ticketTypeId'], 'ticketTypeName' => (string)$it['name'], 'price' => $it['price'],
-                        'userId' => (string)$c['customerId'], 'holderName' => (string)($c['customerName'] ?? ''), 'code' => $code,
+                        // F102: the app may name each ticket's holder (holderNames {typeId: [names]}); else the buyer
+                        'userId' => (string)$c['customerId'], 'holderName' => (string)($c['holderNames'][(string)$it['ticketTypeId']][$i] ?? ($c['customerName'] ?? '')), 'code' => $code,
                         'qrValue' => 'SPDEVT:' . $tid . ':' . $code, 'status' => 'valid', 'regionId' => (string)($c['regionId'] ?? ''),
                         'sectionId' => (string)($c['sectionId'] ?? ''),
                     ])], 'currentDocument' => ['exists' => false], 'updateTransforms' => [['fieldPath' => 'createdAt', 'setToServerValue' => 'REQUEST_TIME']]];
@@ -528,7 +534,7 @@ class EventShop extends ProviderSubscription
                 'quantity' => (int)$c['quantity'], 'total' => self::money($total, $d), 'commission' => self::money((float)$c['commission'], $d),
                 'organizerAmount' => self::money((float)$c['organizerAmount'], $d), 'currency' => $cur,
                 'paymentMethod' => $method, 'paymentReference' => (string)($paid['reference'] ?? ''), 'status' => 'paid',
-                'ticketIds' => $ticketIds, 'checkoutId' => $id, 'source' => 'website',
+                'ticketIds' => $ticketIds, 'checkoutId' => $id, 'source' => (string)($c['source'] ?? 'website'),
             ])], 'currentDocument' => ['exists' => false], 'updateTransforms' => [['fieldPath' => 'createdAt', 'setToServerValue' => 'REQUEST_TIME']]];
             $writes[] = self::checkoutUpdate($id, ['status' => 'completed', 'orderId' => $orderId, 'paymentReference' => (string)($paid['reference'] ?? '')]);
 

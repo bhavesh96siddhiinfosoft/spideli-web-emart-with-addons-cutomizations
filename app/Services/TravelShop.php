@@ -342,8 +342,11 @@ class TravelShop extends CommoditiesShop
             'companyShare' => round($amount - $commission, $d), 'currency' => $code, 'currencyData' => $cur, 'regionId' => (string)$dep['regionId']];
     }
 
-    /** Opens a booking checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)]. */
-    public static function bookCheckout($departureId, $classKey, $rows, $uid, $method)
+    /**
+     * Opens a booking checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)].
+     * F102: $extra from the app API (source "app", requestId, appPayKeyHash): the gateway is then started by /app-pay/{id}.
+     */
+    public static function bookCheckout($departureId, $classKey, $rows, $uid, $method, array $extra = [])
     {
         $offer = self::bookingOffer($departureId, $classKey, $rows);
         $d = self::decimals($offer['currency']);
@@ -351,7 +354,7 @@ class TravelShop extends CommoditiesShop
             'kind' => 'book', 'departureId' => (string)$departureId, 'classKey' => (string)$offer['class']['key'], 'passengers' => $offer['passengers'],
             'amount' => self::money($offer['amount'], $d), 'commission' => self::money($offer['commission'], $d), 'companyShare' => self::money($offer['companyShare'], $d),
             'companyId' => (string)$offer['company']['id'], 'sectionId' => (string)($offer['dep']['sectionId'] ?? ''),
-        ], 'Spideli Travel ' . self::city($offer['dep']['from'] ?? '') . ' - ' . self::city($offer['dep']['to'] ?? ''));
+        ] + $extra, 'Spideli Travel ' . self::city($offer['dep']['from'] ?? '') . ' - ' . self::city($offer['dep']['to'] ?? ''));
     }
 
     /** Creates tr_checkouts/{trk_...} and starts the gateway (null redirect for the wallet). */
@@ -375,7 +378,7 @@ class TravelShop extends CommoditiesShop
         if (!$r->successful()) {
             throw new \RuntimeException(trans('lang.trw_failed'));
         }
-        if ($method === 'wallet') {
+        if ($method === 'wallet' || ($doc['source'] ?? '') === 'app') {   // F102: the app's in-app browser starts the gateway
             return ['checkoutId' => $id, 'redirect' => null];
         }
         $who = ['name' => $name, 'email' => (string)($customer['email'] ?? ''), 'phone' => (string)($customer['phoneNumber'] ?? '')];
@@ -557,7 +560,7 @@ class TravelShop extends CommoditiesShop
                     'sectionId' => (string)($dep['sectionId'] ?? ''), 'regionId' => (string)($dep['regionId'] ?? ''), 'currency' => $cur, 'routeId' => (string)($dep['routeId'] ?? ''),
                     'from' => $dep['from'] ?? [], 'to' => $dep['to'] ?? [], 'classKey' => $class['key'], 'className' => (string)$class['name'], 'unitPrice' => $class['price'],
                     'amount' => self::money($amount, $d), 'paidTotal' => self::money($amount, $d), 'commission' => self::money($commission, $d),
-                    'companyShare' => self::money($share, $d), 'companyShareTotal' => self::money($share, $d), 'channel' => 'website', 'status' => 'booked',
+                    'companyShare' => self::money($share, $d), 'companyShareTotal' => self::money($share, $d), 'channel' => (($c['source'] ?? '') === 'app' ? 'app' : 'website'), 'status' => 'booked',
                     'customerId' => (string)$uid, 'customerName' => (string)($c['customerName'] ?? ''), 'paymentMethod' => (string)$c['method'],
                     'paymentReference' => $reference, 'checkoutId' => $id, 'validUntil' => $valid, 'history' => [],
                 ], ['createdAt', 'updatedAt']);
