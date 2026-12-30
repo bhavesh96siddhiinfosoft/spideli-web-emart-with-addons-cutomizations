@@ -46,7 +46,9 @@ class CarpoolShop extends ProviderSubscription
     public static function defaults()
     {
         return ['searchRadiusKm' => 10, 'priceVariationPercent' => 30, 'hoursBetweenRides' => 2,
-            'publishNeedsVerification' => true, 'bookingNeedsVerification' => false, 'freeCancelHours' => 24];
+            'publishNeedsVerification' => true, 'bookingNeedsVerification' => false, 'freeCancelHours' => 24,
+            // F101: true = the suggested price only pre-fills the field; any seat price above 0 (admin switch on the section)
+            'priceIsSuggestion' => false];
     }
 
     /** The Carpool section (active), or null. */

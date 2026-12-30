@@ -2040,6 +2040,7 @@ return [
     'cp_women_only_help' => 'Le trajet réservé aux femmes est possible pour une conductrice (genre du profil).',
     'cp_price_per_part' => 'Prix par place pour chaque partie du trajet',
     'cp_price_help' => 'Pré-rempli avec le prix conseillé ; vous pouvez le modifier de :pct % au plus.',
+    'cp_price_help_free' => 'Pré-rempli avec le prix suggéré ; vous pouvez fixer n’importe quel prix.',
     'cp_route_calc' => 'Calcul de l\'itinéraire…',
     'cp_route_failed' => 'L\'itinéraire n\'a pas pu être calculé par Google : les distances sont estimées.',
     'cp_km' => 'km',

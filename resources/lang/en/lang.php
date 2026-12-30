@@ -2057,6 +2057,7 @@ return [
     'cp_women_only_help' => 'Women only can be chosen by a woman driver (your profile\'s gender).',
     'cp_price_per_part' => 'Price per seat for each part of the route',
     'cp_price_help' => 'Pre-filled with the suggested price; you may change it by :pct % at most.',
+    'cp_price_help_free' => 'Pre-filled with the suggested price; you may set any price.',
     'cp_route_calc' => 'Working out the route…',
     'cp_route_failed' => 'The route could not be worked out by Google: the distances are estimated.',
     'cp_km' => 'km',

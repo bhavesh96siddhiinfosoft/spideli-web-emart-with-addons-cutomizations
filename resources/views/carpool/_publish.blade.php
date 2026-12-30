@@ -147,7 +147,8 @@
         {{-- step 4: price per seat per part, preferences, note --}}
         <div class="cp-pstep" data-step="4">
             <label>{{ trans('lang.cp_price_per_part') }}@if ($cur !== '') ({{ $cur }})@endif</label>
-            <p class="small text-muted" id="cp_price_help">{{ trans('lang.cp_price_help', ['pct' => rtrim(rtrim(number_format((float)$pub['settings']['priceVariationPercent'], 1), '0'), '.')]) }}</p>
+            {{-- F101: with the section's "any seat price" switch, the suggested price is only a suggestion --}}
+            <p class="small text-muted" id="cp_price_help">{{ !empty($pub['settings']['priceIsSuggestion']) ? trans('lang.cp_price_help_free') : trans('lang.cp_price_help', ['pct' => rtrim(rtrim(number_format((float)$pub['settings']['priceVariationPercent'], 1), '0'), '.')]) }}</p>
             <div id="cp_legs"><div class="text-muted small">{{ trans('lang.cp_route_calc') }}</div></div>
             <div class="font-weight-bold mb-3" id="cp_total_line"></div>
             <div class="form-row">
@@ -171,6 +172,7 @@
             'total' => trans('lang.cp_total_per_seat'), 'saving' => trans('lang.cp_saving'), 'maxStops' => trans('lang.cp_pub_err_stops', ['n' => CarpoolPublish::MAX_STOPS]), 'price' => trans('lang.cp_pub_err_price')]) !!};
         var MODELS = {!! json_encode($models) !!}, PERKM = {!! json_encode($perKmByType) !!};
         var VAR = {{ max(0, min(100, (float)$pub['settings']['priceVariationPercent'])) }} / 100, ZERO = {{ $zero ? 'true' : 'false' }}, MAXSTOPS = {{ CarpoolPublish::MAX_STOPS }};
+        var FREE = {{ !empty($pub['settings']['priceIsSuggestion']) ? 'true' : 'false' }};   // F101: any price above 0
         var form = document.getElementById('cpPublishForm'), $ = function (id) { return document.getElementById(id); };
         var stops = JSON.parse($('cp_b_stops').value || '[]');
         function round(v) { return ZERO ? Math.round(v) : Math.round(v * 100) / 100; }
@@ -259,10 +261,11 @@
             $('cp_b_legkm').value = JSON.stringify(kms); $('cp_b_legmin').value = JSON.stringify(mins);
             $('cp_legs').innerHTML = kms.map(function (km, i) {
                 var sug = perKm > 0 ? round(km * perKm) : null, lo = sug !== null ? Math.floor(km * perKm * (1 - VAR)) : 1, hi = sug !== null ? Math.ceil(km * perKm * (1 + VAR)) : '';
+                if (FREE) { lo = ZERO ? 1 : 0.01; hi = ''; }   // F101: the suggested price only pre-fills the field
                 var val = old[i] !== undefined && old[i] !== '' ? old[i] : (sug !== null ? sug : '');
                 return '<div class="cp-leg"><div class="d-flex justify-content-between flex-wrap" style="gap:8px"><strong>' + esc(pts[i].name) + ' <i class="fa fa-long-arrow-right"></i> ' + esc(pts[i + 1].name) + '</strong><span class="small text-muted">' + km.toFixed(1) + ' ' + esc(T.km) + '</span></div>'
                     + '<div class="d-flex align-items-center flex-wrap mt-2" style="gap:10px"><input type="number" class="cp-plain cp-leg-price" style="max-width:200px;height:44px" name="prices[]" min="' + lo + '"' + (hi !== '' ? ' max="' + hi + '"' : '') + ' step="' + (ZERO ? '1' : '0.01') + '" value="' + esc(val) + '" required>'
-                    + (sug !== null ? '<span class="small text-muted">' + esc(T.suggested) + ': ' + sug + ' · ' + esc(T.range) + ': ' + lo + ' – ' + hi + '</span>' : '') + '</div></div>';
+                    + (sug !== null ? '<span class="small text-muted">' + esc(T.suggested) + ': ' + sug + (FREE ? '' : ' · ' + esc(T.range) + ': ' + lo + ' – ' + hi) + '</span>' : '') + '</div></div>';
             }).join('');
             total(); $('cp_publish_btn').disabled = false;
         }

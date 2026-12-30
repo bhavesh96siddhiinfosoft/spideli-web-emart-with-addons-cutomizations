@@ -13,6 +13,7 @@ namespace App\Services;
  * section's publishNeedsVerification, hoursBetweenRides between the driver's departures, totalSeats <= the car's seats - 1,
  * each leg's price within suggested +- priceVariationPercent (the suggested price per seat = the leg's km x the price per km of
  * the car's vehicle type, `carpool_vehicle_types.pricePerKm` (admin Carpool > Vehicle Type, D30); no type / no price = any price > 0).
+ * F101: with the section's carpoolSettings.priceIsSuggestion on, the suggested price only pre-fills: any price > 0.
  * The legs' km and minutes come from Google directions in the browser; the server checks them against the straight distance.
  * Parcel room stays in the app / the Send a parcel flow (user, 11 Dec). Rides are not paid here.
  */
@@ -293,7 +294,7 @@ class CarpoolPublish extends CarpoolShop
                 $e[] = trans('lang.cp_pub_err_price');
                 break;
             }
-            if ($perKm !== null) {
+            if ($perKm !== null && empty($set['priceIsSuggestion'])) {   // F101: no range when the price is only a suggestion
                 $sug = $km * $perKm;
                 $lo = $sug * (1 - $var);
                 $hi = $sug * (1 + $var);
