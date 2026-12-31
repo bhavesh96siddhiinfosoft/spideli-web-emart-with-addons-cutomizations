@@ -768,7 +768,11 @@
                 }
                 groupedData[datas.vendorID].push(datas);
             });
+            var inactiveStores = await spideliInactiveStoreIds();   // F106: not the products of an inactive store
             await Promise.all(Object.keys(groupedData).map(async (vendorID) => {
+                if (inactiveStores[vendorID]) {
+                    return;
+                }
                 let products = groupedData[vendorID];
                 inValidProductIds = await getUserItemLimit(vendorID);
                 products = products.filter(product => !inValidProductIds.includes(product.id));

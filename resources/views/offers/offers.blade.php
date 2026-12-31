@@ -77,7 +77,9 @@
         var vendorsSnapshots = await database.collection('vendors').where('zoneId','==',user_zone_id).get();
         if(vendorsSnapshots.docs.length > 0){
 			vendorsSnapshots.docs.forEach((listval) => {
-				vendorIds.push(listval.id);
+				if (listval.data().isActive !== false) {   // F106: not the coupons of an inactive store
+					vendorIds.push(listval.id);
+				}
 			});	
             ref.limit(pagesize).get().then( async function(snapshots){ 
                 if(snapshots.docs.length > 0){

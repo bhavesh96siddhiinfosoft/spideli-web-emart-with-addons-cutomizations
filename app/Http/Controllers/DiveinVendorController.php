@@ -21,6 +21,12 @@ class DiveinVendorController extends Controller
 
     public function dyiningvendor()
     {
-        return view('dinein.dyiningvendor');
+        $id = (string)request()->query('id', '');
+        // F106: an inactive store's page is not shown
+        if (\App\Services\StoreAvailability::inactive($id)) {
+            return response()->view('vendor.unavailable', [], 404);
+        }
+        // the id goes to the page as JSON (it was echoed raw from $_GET: a crafted link could run script)
+        return view('dinein.dyiningvendor', ['storeId' => $id]);
     }
 }

@@ -29,6 +29,10 @@ class ProductController extends Controller
 
     public function productDetail($id)
     {
+        // F106: a product of an inactive store is not shown
+        if (\App\Services\StoreAvailability::productInactive($id)) {
+            return response()->view('vendor.unavailable', [], 404);
+        }
         $cart = session()->get('cart', []);
         return view('products.detail', ['id' => $id, 'cart' => $cart]);
     }
@@ -58,6 +62,12 @@ class ProductController extends Controller
         $req = $request->all();
         $vendor_id = $req['vendor_id'];
         $id = $req['id'];
+
+        // F106: no product of an inactive store goes into the cart
+        if (\App\Services\StoreAvailability::inactive($vendor_id)) {
+            echo json_encode(['status' => false, 'message' => trans('lang.store_unavailable_cart')]);
+            exit;
+        }
 
         // a session cart left null (the checkout opened with an empty cart) is an empty cart
         $cart = Session::get('cart') ?: [];

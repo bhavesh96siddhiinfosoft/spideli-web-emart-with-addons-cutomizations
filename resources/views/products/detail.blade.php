@@ -2002,7 +2002,7 @@
                 .where('zoneId', '==', user_zone_id);
             
             const vendorsSnapshot = await vendorsRef.get();
-            const vendorIds = vendorsSnapshot.docs.map(doc => doc.id);
+            const vendorIds = vendorsSnapshot.docs.filter(doc => doc.data().isActive !== false).map(doc => doc.id);   // F106: not the inactive stores
             
             
             if (vendorIds.length === 0) {

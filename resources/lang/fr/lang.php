@@ -2729,4 +2729,10 @@ return [
     'apw_err_documents_needed' => 'Vos documents Commodities doivent d’abord être approuvés par Spideli.',
     'apw_err_already_interested' => 'Vous êtes déjà intéressé par cette annonce.',
     'apw_err_invalid' => 'Veuillez vérifier le formulaire.',
+    // F106: an inactive store
+    'store_unavailable_cart' => 'Cet établissement n\'est pas disponible pour le moment : ses produits ne peuvent pas être commandés.',
+    'store_unavailable_removed' => 'Non disponible pour le moment, ses produits ont été retirés de votre panier : :stores.',
+    'store_unavailable_title' => 'Cet établissement n\'est pas disponible',
+    'store_unavailable_text' => 'Cet établissement n\'est pas disponible sur Spideli pour le moment. Veuillez en choisir un autre.',
+    'store_unavailable_home' => 'Retour à l\'accueil',
 ];

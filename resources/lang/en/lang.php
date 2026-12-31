@@ -2746,4 +2746,10 @@ return [
     'apw_err_documents_needed' => 'Your Commodities documents must be approved by Spideli first.',
     'apw_err_already_interested' => 'You are already interested in this post.',
     'apw_err_invalid' => 'Please check the form.',
+    // F106: an inactive store
+    'store_unavailable_cart' => 'This store is not available at the moment: its products cannot be ordered.',
+    'store_unavailable_removed' => 'Not available at the moment, its products were removed from your cart: :stores.',
+    'store_unavailable_title' => 'This store is not available',
+    'store_unavailable_text' => 'This store is not available on Spideli at the moment. Please choose another store.',
+    'store_unavailable_home' => 'Back to the home page',
 ];

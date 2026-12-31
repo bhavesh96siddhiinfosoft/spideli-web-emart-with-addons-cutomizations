@@ -5249,7 +5249,28 @@
     /* Both tests are synchronous, so they drop straight into the existing
      * render loops beside the subscription-validity check. An empty id list
      * means "no region resolved" and lets everything through. */
+    /* F106: the ids of the inactive stores ({id: true}), read once per page, for the lists that read products without
+     * going through a store list first. A read error = none (never hides everything). */
+    var spideliInactiveStoresPromise = null;
+    function spideliInactiveStoreIds() {
+        if (!spideliInactiveStoresPromise) {
+            spideliInactiveStoresPromise = firebase.firestore().collection('vendors').where('isActive', '==', false).get()
+                .then(function (snap) {
+                    var ids = {};
+                    snap.docs.forEach(function (doc) { ids[doc.id] = true; });
+                    return ids;
+                })
+                .catch(function () { return {}; });
+        }
+        return spideliInactiveStoresPromise;
+    }
+
     function storeMatchesRegion(store) {
+        /* F106: a store made inactive by its vendor or Spideli (vendors/{id}.isActive false) is never shown, nor its
+         * products (the product lists keep only the products of the stores that pass here). Missing = active. */
+        if (store && store.isActive === false) {
+            return false;
+        }
         if (!discoveryRegionIds || discoveryRegionIds.length === 0) {
             return true;
         }

@@ -26,6 +26,8 @@ class CheckoutController extends Controller
         $email = Auth::user()->email;
         $user = VendorUsers::where('email', $email)->first();
         $cart = Session::get('cart', []);
+        // F106: the products of a store made inactive meanwhile leave the cart, and the customer is told
+        $goneStores = \App\Services\StoreAvailability::dropInactive($cart);
         if (Session::get('takeawayOption') == "true") {
             $cart['delivery_option'] = 'takeaway';
             $cart['deliverycharge'] = 0;
@@ -40,7 +42,11 @@ class CheckoutController extends Controller
         Session::put('cart', $cart);
         Session::save();
         
-        return view('checkout.checkout', ['is_checkout' => 1, 'cart' => $cart, 'id' => $user->uuid, 'errorMessage' => Session::get('payment_error', '')]);
+        $errorMessage = (string)Session::get('payment_error', '');
+        if ($goneStores) {
+            $errorMessage = trim($errorMessage . ' ' . trans('lang.store_unavailable_removed', ['stores' => implode(', ', array_filter($goneStores))]));
+        }
+        return view('checkout.checkout', ['is_checkout' => 1, 'cart' => $cart, 'id' => $user->uuid, 'errorMessage' => $errorMessage]);
     }
    
     public function calculateTax($cart){

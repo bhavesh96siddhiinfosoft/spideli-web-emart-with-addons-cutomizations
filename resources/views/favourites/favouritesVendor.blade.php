@@ -171,6 +171,9 @@
             var vendor = snapshots.data();
             vendor_zone_id = vendor.zoneId;
         }
+        if (snapshots.exists && snapshots.data().isActive === false) {   // F106: an inactive store is not shown
+            return false;
+        }
         return user_zone_id == vendor_zone_id ? true : false;
     }
     async function unFeveroute(id) {

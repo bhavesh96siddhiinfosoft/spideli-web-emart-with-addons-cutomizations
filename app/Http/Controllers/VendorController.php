@@ -28,6 +28,10 @@ class VendorController extends Controller
      */
     public function index($id)
     {
+        // F106: an inactive store's page is not shown
+        if (\App\Services\StoreAvailability::inactive($id)) {
+            return response()->view('vendor.unavailable', [], 404);
+        }
         $cart = session()->get('cart', []);
         return view('vendor.vendor', ['cart' => $cart, 'id' => $id]);
     }

@@ -2596,4 +2596,10 @@ return [
     'apw_err_documents_needed' => 'يجب أن توافق Spideli على مستندات Commodities الخاصة بك أولاً.',
     'apw_err_already_interested' => 'أنت مهتم بهذا الإعلان بالفعل.',
     'apw_err_invalid' => 'يرجى التحقق من النموذج.',
+    // F106: an inactive store
+    'store_unavailable_cart' => 'هذا المتجر غير متاح حاليًا: لا يمكن طلب منتجاته.',
+    'store_unavailable_removed' => 'غير متاح حاليًا، تمت إزالة منتجاته من سلتك: :stores.',
+    'store_unavailable_title' => 'هذا المتجر غير متاح',
+    'store_unavailable_text' => 'هذا المتجر غير متاح على Spideli حاليًا. يرجى اختيار متجر آخر.',
+    'store_unavailable_home' => 'العودة إلى الصفحة الرئيسية',
 ];

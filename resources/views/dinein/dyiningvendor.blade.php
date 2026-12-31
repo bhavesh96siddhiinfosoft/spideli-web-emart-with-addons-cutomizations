@@ -137,7 +137,7 @@
                         </div>
                         <div class="float-right add-btn ml-auto">
                                 <span class="menu-itemimg">
-                                    <a href="<?php echo url('vendor-detail') . '/' . $_GET['id']; ?>">
+                                    <a href="{{ url('vendor-detail') . '/' . rawurlencode((string)($storeId ?? '')) }}">
                                     <img onerror="this.onerror=null;this.src=\'' + placeholderImageSrc + '\'" src="img/next.png"></a></span>
                         </div>
                     </div>
@@ -222,7 +222,7 @@
     </div>
 </div>
 </div>
-<input type="hidden" name="vendor_id" id="vendor_id" value="<?php echo $_GET['id']; ?>">
+<input type="hidden" name="vendor_id" id="vendor_id" value="{{ (string)($storeId ?? '') }}">
 <input type="hidden" name="vendor_name" id="vendor_name" value="">
 <input type="hidden" name="vendor_location" id="vendor_location" value="">
 <input type="hidden" name="vendor_image" id="vendor_image" value="">
@@ -314,7 +314,7 @@
     var review_pagesize = 4;
     var review_start = null;
     var vendorOpen = false;
-    var vendorId = "<?php echo $_GET['id']; ?>";
+    var vendorId = @json((string)($storeId ?? ''));   // F106: escaped (was echoed raw from the address)
     var currentCurrency = '';
     var currencyAtRight = false;
     var decimal_degits = 0;
@@ -378,7 +378,7 @@
         placeholderImageSrc = placeHolderImageData.image;
     })
     var fcmToken = '';
-    var main_vendor_id = '<?php echo $_GET['id']; ?>';
+    var main_vendor_id = @json((string)($storeId ?? ''));
     uservendorDetailsRef.where('vendorID', "==", main_vendor_id).get().then(async function (uservendorSnapshots) {
         var userVendorDetails = uservendorSnapshots.docs[0].data();
         if (userVendorDetails && userVendorDetails.fcmToken) {
