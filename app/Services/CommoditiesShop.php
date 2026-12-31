@@ -441,20 +441,22 @@ class CommoditiesShop extends RealEstateRentShop
         if (!$product && $msg === '') {
             $e[] = trans('lang.cm_err_message');
         }
-        return [['price' => $price === '' ? null : $price + 0, 'quantity' => $qty === '' ? null : $qty + 0, 'message' => $msg], array_values(array_unique($e))];
+        // a value that is not a number is an error above, never a number (PHP 8 throws on 'abc' + 0: F103)
+        return [['price' => is_numeric($price) ? $price + 0 : null, 'quantity' => is_numeric($qty) ? $qty + 0 : null, 'message' => $msg], array_values(array_unique($e))];
     }
 
     /**
      * Records the interest, adds one to the post's count and tells its owner (an in-app notice), in one transaction.
      * Returns the interest id, or a RuntimeException.
      */
-    public static function interest($itemId, $uid, array $f)
+    public static function interest($itemId, $uid, array $f, $source = 'website')
     {
         if (!preg_match(self::DOC, (string)$itemId)) {
             throw new \RuntimeException(trans('lang.cm_unknown'));
         }
         $iid = self::interestId($itemId, $uid);
-        return self::transact(function ($read) use ($itemId, $uid, $f, $iid) {
+        $source = $source === 'app' ? 'app' : 'website';   // F103: the app's API (AppPayments::commodityInterest)
+        return self::transact(function ($read) use ($itemId, $uid, $f, $iid, $source) {
             $docs = $read(['com_items/' . $itemId, 'users/' . $uid, 'com_interests/' . $iid]);
             $item = $docs['com_items/' . $itemId];
             $user = $docs['users/' . $uid];
@@ -474,7 +476,7 @@ class CommoditiesShop extends RealEstateRentShop
             $writes = [
                 self::create('com_interests/' . $iid, ['id' => $iid, 'itemId' => (string)$itemId, 'itemCode' => (string)($item['code'] ?? ''), 'userId' => (string)$uid,
                     'price' => $f['price'], 'quantity' => $f['quantity'], 'message' => $f['message'], 'status' => 'new', 'sectionId' => (string)($item['sectionId'] ?? ''),
-                    'regionId' => (string)($item['regionId'] ?? ''), 'source' => 'website'], ['createdAt']),
+                    'regionId' => (string)($item['regionId'] ?? ''), 'source' => $source], ['createdAt']),
                 self::update('com_items/' . $itemId, ['interestCount' => max(0, (int)($item['interestCount'] ?? 0)) + 1], ['updatedAt']),
             ];
             if (preg_match(self::DOC, $owner)) {   // C11: the poster is told (never who it is: C7)
@@ -655,8 +657,11 @@ class CommoditiesShop extends RealEstateRentShop
             'currency' => $code, 'currencyData' => $cur, 'regionId' => $regionId];
     }
 
-    /** Opens a checkout. ['checkoutId', 'redirect' => url|null]; by wallet the caller completes it at once. */
-    public static function dealCheckout($dealId, $uid, $method)
+    /**
+     * Opens a checkout. ['checkoutId', 'redirect' => url|null]; by wallet the caller completes it at once. $extra from the app
+     * API (F103: source "app", requestId, appPayKeyHash): an app checkout never starts the gateway here (/app-pay/{id} does).
+     */
+    public static function dealCheckout($dealId, $uid, $method, array $extra = [])
     {
         $offer = self::payable($dealId, $uid);
         $methods = self::methods($offer);
@@ -668,7 +673,7 @@ class CommoditiesShop extends RealEstateRentShop
             throw new \RuntimeException(trans('lang.cm_deal_unknown'));
         }
         $id = 'cmk_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
-        $doc = ['id' => $id, 'dealId' => (string)$dealId, 'itemId' => (string)($offer['deal']['itemId'] ?? ''), 'itemCode' => (string)($offer['deal']['itemCode'] ?? ''),
+        $doc = $extra + ['id' => $id, 'dealId' => (string)$dealId, 'itemId' => (string)($offer['deal']['itemId'] ?? ''), 'itemCode' => (string)($offer['deal']['itemCode'] ?? ''),
             'customerId' => (string)$uid, 'method' => $method, 'amount' => self::money($offer['amount'], self::decimals($offer['currency'])), 'currency' => $offer['currency'],
             'regionId' => $offer['regionId'], 'status' => $method === 'wallet' ? 'created' : 'paying', 'source' => 'website'];
         $r = self::http()->post(self::base() . '/com_checkouts?documentId=' . $id, [
@@ -677,7 +682,7 @@ class CommoditiesShop extends RealEstateRentShop
         if (!$r->successful()) {
             throw new \RuntimeException(trans('lang.cm_failed'));
         }
-        if ($method === 'wallet') {
+        if ($method === 'wallet' || ($doc['source'] ?? '') === 'app') {
             return ['checkoutId' => $id, 'redirect' => null];
         }
         $who = ['name' => trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? '')), 'email' => (string)($customer['email'] ?? ''), 'phone' => (string)($customer['phoneNumber'] ?? '')];

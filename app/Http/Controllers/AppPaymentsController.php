@@ -73,6 +73,15 @@ class AppPaymentsController extends Controller
         });
     }
 
+    /** F103: "I'm interested" in a Commodities post. */
+    public function commodityInterest(Request $request)
+    {
+        $this->lang($request);
+        return $this->answer(function () use ($request) {
+            return AppPayments::commodityInterest($this->uid($request), (array)$request->json()->all());
+        });
+    }
+
     public function show(Request $request, $id)
     {
         $this->lang($request);

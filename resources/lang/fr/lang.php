@@ -2722,4 +2722,11 @@ return [
     're_visit_report_state_refunded' => 'Votre signalement est accepté : les frais de visite ont été remboursés sur votre portefeuille Spideli.',
     're_visit_report_state_closed' => 'Votre signalement a été clôturé sans remboursement.',
     'apw_err_visit_not_payable' => 'Ces frais de visite ne peuvent pas être payés maintenant.',
+    // F103: Commodities from the app
+    'apw_err_deal_not_payable' => 'Cette transaction ne peut pas être payée maintenant.',
+    'apw_err_post_not_open' => 'Cette annonce n’est plus ouverte.',
+    'apw_err_own_post' => 'C’est votre propre annonce.',
+    'apw_err_documents_needed' => 'Vos documents Commodities doivent d’abord être approuvés par Spideli.',
+    'apw_err_already_interested' => 'Vous êtes déjà intéressé par cette annonce.',
+    'apw_err_invalid' => 'Veuillez vérifier le formulaire.',
 ];

@@ -2589,4 +2589,11 @@ return [
     're_visit_report_state_refunded' => 'تم قبول بلاغك: رُدت رسوم الزيارة إلى محفظتك في Spideli.',
     're_visit_report_state_closed' => 'تم إغلاق بلاغك بدون رد المبلغ.',
     'apw_err_visit_not_payable' => 'لا يمكن دفع رسوم الزيارة هذه الآن.',
+    // F103: Commodities from the app
+    'apw_err_deal_not_payable' => 'لا يمكن دفع هذه الصفقة الآن.',
+    'apw_err_post_not_open' => 'هذا الإعلان لم يعد مفتوحًا.',
+    'apw_err_own_post' => 'هذا إعلانك الخاص.',
+    'apw_err_documents_needed' => 'يجب أن توافق Spideli على مستندات Commodities الخاصة بك أولاً.',
+    'apw_err_already_interested' => 'أنت مهتم بهذا الإعلان بالفعل.',
+    'apw_err_invalid' => 'يرجى التحقق من النموذج.',
 ];

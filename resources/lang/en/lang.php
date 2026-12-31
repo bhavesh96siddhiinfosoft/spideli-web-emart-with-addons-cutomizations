@@ -2739,4 +2739,11 @@ return [
     're_visit_report_state_refunded' => 'Your report was accepted: the visit fee was refunded to your Spideli wallet.',
     're_visit_report_state_closed' => 'Your report was closed without a refund.',
     'apw_err_visit_not_payable' => 'This visit fee cannot be paid now.',
+    // F103: Commodities from the app
+    'apw_err_deal_not_payable' => 'This deal cannot be paid now.',
+    'apw_err_post_not_open' => 'This post is no longer open.',
+    'apw_err_own_post' => 'This is your own post.',
+    'apw_err_documents_needed' => 'Your Commodities documents must be approved by Spideli first.',
+    'apw_err_already_interested' => 'You are already interested in this post.',
+    'apw_err_invalid' => 'Please check the form.',
 ];

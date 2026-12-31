@@ -21,10 +21,12 @@ use Illuminate\Support\Facades\Log;
  * requestId: the same requestId from the same customer within 24 h gets the first answer, never a second payment
  * (app_payment_requests/{apr_hash}, server only). One open payment per customer and event / departure.
  * Travel: one-way only (return journeys, client point 96, are on hold): a return answers 409 return_not_valid.
+ * F100: kind re_visit_fee (Real Estate visit fees). F103 (client point 103): kind com_deal (pay a Commodities deal) and
+ * POST /api/app-payments/commodities/interest ("I'm interested", commodityInterest()).
  */
 class AppPayments extends RealEstateRentShop
 {
-    const KINDS = ['event_tickets', 'travel_booking', 're_visit_fee'];   // re_visit_fee: F100 (Real Estate visit fees)
+    const KINDS = ['event_tickets', 'travel_booking', 're_visit_fee', 'com_deal'];   // re_visit_fee: F100; com_deal: F103 (Commodities deals)
     const GATEWAY_KEYS = ['mycoolpay', 'mypvit', 'sebpay_cm', 'sebpay_gn', 'pispi'];
     const REQUEST_ID = '/^[A-Za-z0-9-]{8,64}$/';
     const REQUEST_TTL = 86400;
@@ -203,6 +205,24 @@ class AppPayments extends RealEstateRentShop
         return [$offer, $item];
     }
 
+    /** F103: a Commodities deal the customer (the buyer) pays through Spideli: [offer, item json]. */
+    protected static function dealItem($uid, array $in)
+    {
+        $dealId = (string)($in['dealId'] ?? '');
+        $d = preg_match(CommoditiesShop::DOC, $dealId) ? self::get('com_deals/' . $dealId) : null;
+        if (!$d || (string)($d['buyerId'] ?? '') !== (string)$uid) {
+            throw self::err(404, 'not_found');
+        }
+        try {
+            $offer = CommoditiesShop::payable($dealId, $uid);
+        } catch (\RuntimeException $e) {
+            throw self::err(409, 'deal_not_payable');
+        }
+        $item = ['kind' => 'com_deal', 'dealId' => $dealId, 'itemId' => (string)($d['itemId'] ?? ''), 'itemCode' => (string)($d['itemCode'] ?? ''),
+            'title' => (string)($offer['item']['title'] ?? ''), 'amount' => $offer['amount'], 'currency' => $offer['currency'], 'regionId' => $offer['regionId']];
+        return [$offer, $item];
+    }
+
     /** Every method with available / reason; the wallet with the balance. */
     protected static function methodList(array $offer, array $customer)
     {
@@ -235,6 +255,10 @@ class AppPayments extends RealEstateRentShop
         }
         if ($kind === 're_visit_fee') {
             [$offer, $item] = self::visitItem($uid, $in);
+            return compact('kind', 'customer', 'offer', 'item');
+        }
+        if ($kind === 'com_deal') {
+            [$offer, $item] = self::dealItem($uid, $in);
             return compact('kind', 'customer', 'offer', 'item');
         }
         [$offer, $rows, $item] = self::travelItem($in, $start);
@@ -295,6 +319,8 @@ class AppPayments extends RealEstateRentShop
         try {
             if ($x['kind'] === 're_visit_fee') {
                 $out = RealEstateVisitShop::visitCheckout($x['item']['propertyRequestId'], $uid, $method, $extra);
+            } elseif ($x['kind'] === 'com_deal') {
+                $out = CommoditiesShop::dealCheckout($x['item']['dealId'], $uid, $method, $extra);
             } elseif ($x['kind'] === 'event_tickets') {
                 $out = EventShop::eventCheckout($x['offer']['eventId'], array_map(function ($it) { return $it['quantity']; },
                     array_column($x['offer']['items'], null, 'ticketTypeId')), $uid, $method, $extra + ['holderNames' => $x['holders'], 'buyerName' => $x['buyer']]);
@@ -313,6 +339,8 @@ class AppPayments extends RealEstateRentShop
                     EventShop::completeEvent($id, $uid);
                 } elseif ($x['kind'] === 're_visit_fee') {
                     RealEstateVisitShop::completeVisit($id, $uid);
+                } elseif ($x['kind'] === 'com_deal') {
+                    CommoditiesShop::dealComplete($id, $uid);
                 } else {
                     TravelShop::completeTravel($id, $uid);
                 }
@@ -329,6 +357,8 @@ class AppPayments extends RealEstateRentShop
     {
         if ($x['kind'] === 're_visit_fee') {
             $rows = EventShop::query('re_visit_checkouts', ['customerId' => (string)$uid, 'reRequestId' => (string)$x['item']['propertyRequestId']], 100);
+        } elseif ($x['kind'] === 'com_deal') {
+            $rows = EventShop::query('com_checkouts', ['customerId' => (string)$uid, 'dealId' => (string)$x['item']['dealId']], 100);
         } else {
             $rows = $x['kind'] === 'event_tickets'
                 ? EventShop::query('event_checkouts', ['customerId' => (string)$uid, 'eventId' => (string)$x['offer']['eventId']], 100)
@@ -363,13 +393,16 @@ class AppPayments extends RealEstateRentShop
         if (preg_match(RealEstateVisitShop::VISIT_CHECKOUT_ID, (string)$id)) {
             return 're_visit_fee';
         }
+        if (preg_match(CommoditiesShop::CHECKOUT_ID, (string)$id)) {
+            return 'com_deal';
+        }
         return null;
     }
 
     /** The collection of a kind's checkouts. */
     protected static function checkoutCollection($kind)
     {
-        return ['event_tickets' => 'event_checkouts', 'travel_booking' => 'tr_checkouts', 're_visit_fee' => 're_visit_checkouts'][$kind] ?? '';
+        return ['event_tickets' => 'event_checkouts', 'travel_booking' => 'tr_checkouts', 're_visit_fee' => 're_visit_checkouts', 'com_deal' => 'com_checkouts'][$kind] ?? '';
     }
 
     /** Marks a checkout of any kind failed (or paid_not_credited). */
@@ -379,6 +412,8 @@ class AppPayments extends RealEstateRentShop
             EventShop::failEventCheckout($id, $uid, $why, $status, $ref);
         } elseif ($kind === 're_visit_fee') {
             RealEstateVisitShop::failVisit($id, $uid, $why, $status, $ref);
+        } elseif ($kind === 'com_deal') {
+            CommoditiesShop::failDeal($id, $uid, $why, $status, $ref);
         } else {
             TravelShop::failTravel($id, $uid, $why, $status, $ref);
         }
@@ -408,6 +443,8 @@ class AppPayments extends RealEstateRentShop
                 $out['result'] = ['orderId' => (string)($c['orderId'] ?? ''), 'ticketIds' => array_values((array)((self::get('event_orders/' . ($c['orderId'] ?? '')) ?: [])['ticketIds'] ?? []))];
             } elseif ($kind === 're_visit_fee') {
                 $out['result'] = ['propertyRequestId' => (string)($c['reRequestId'] ?? '')];
+            } elseif ($kind === 'com_deal') {
+                $out['result'] = ['dealId' => (string)($c['dealId'] ?? '')];
             } else {
                 $out['result'] = ['code' => (string)($c['bookingId'] ?? '')];
             }
@@ -433,6 +470,50 @@ class AppPayments extends RealEstateRentShop
         return $out;
     }
 
+    /* ------------------------------------------------------------ F103: "I'm interested" in a Commodities post */
+
+    /**
+     * The same checks and the same one-transaction write as the website's post page (CommoditiesShop::interest): a published
+     * post, not one's own, documents approved, once per customer and post; the post's interestCount + 1 and a notice to its
+     * owner. Returns ['interestId', 'itemId', 'interestCount'].
+     */
+    public static function commodityInterest($uid, array $in)
+    {
+        self::customer($uid);
+        $itemId = (string)($in['itemId'] ?? '');
+        $item = preg_match(CommoditiesShop::DOC, $itemId) ? self::get('com_items/' . $itemId) : null;
+        if (!$item) {
+            throw self::err(404, 'not_found');
+        }
+        if (!CommoditiesShop::published($item)) {
+            throw self::err(409, 'post_not_open');
+        }
+        $form = ['price' => $in['price'] ?? '', 'quantity' => $in['quantity'] ?? '', 'message' => $in['message'] ?? ''];
+        foreach ($form as $k => $v) {
+            if (!is_scalar($v) && $v !== null) {
+                throw self::err(422, 'bad_request');
+            }
+            $form[$k] = (string)$v;
+        }
+        [$f, $errors] = CommoditiesShop::interestForm($item, $form);
+        if ($errors) {
+            throw self::err(422, 'invalid', ['errors' => $errors]);
+        }
+        $codes = [trans('lang.cm_not_open') => [409, 'post_not_open'], trans('lang.cm_own_post') => [409, 'own_post'],
+            trans('lang.cm_need_documents') => [409, 'documents_needed'], trans('lang.cm_already_interested') => [409, 'already_interested']];
+        try {
+            $iid = CommoditiesShop::interest($itemId, $uid, $f, 'app');
+        } catch (AppPaymentError $e) {
+            throw $e;
+        } catch (\RuntimeException $e) {
+            if (isset($codes[$e->getMessage()])) {
+                throw self::err($codes[$e->getMessage()][0], $codes[$e->getMessage()][1]);
+            }
+            throw self::err(503, 'try_again');
+        }
+        return ['interestId' => $iid, 'itemId' => $itemId, 'interestCount' => max(0, (int)($item['interestCount'] ?? 0)) + 1];
+    }
+
     /* ------------------------------------------------------------ the in-app browser pages */
 
     /** /app-pay/{id}?k=…: the gateway's page url for an app checkout still paying (checked by its key). */
@@ -448,10 +529,10 @@ class AppPayments extends RealEstateRentShop
         $customer = self::get('users/' . $c['customerId']) ?: [];
         $who = ['name' => trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? '')), 'email' => (string)($customer['email'] ?? ''),
             'phone' => (string)($customer['phoneNumber'] ?? '')];
-        $flow = ['event_tickets' => EventShop::EVENT_FLOW, 'travel_booking' => TravelShop::FLOW, 're_visit_fee' => RealEstateVisitShop::VISIT_FLOW][$kind];
+        $flow = ['event_tickets' => EventShop::EVENT_FLOW, 'travel_booking' => TravelShop::FLOW, 're_visit_fee' => RealEstateVisitShop::VISIT_FLOW, 'com_deal' => CommoditiesShop::FLOW][$kind];
         $amount = (float)($kind === 'event_tickets' ? $c['total'] : $c['amount']);
         $reason = ['event_tickets' => 'Spideli tickets: ' . mb_substr((string)($c['eventTitle'] ?? ''), 0, 60), 'travel_booking' => 'Spideli Travel',
-            're_visit_fee' => 'Spideli visit: ' . mb_substr((string)($c['propertyTitle'] ?? ''), 0, 60)][$kind];
+            're_visit_fee' => 'Spideli visit: ' . mb_substr((string)($c['propertyTitle'] ?? ''), 0, 60), 'com_deal' => 'Spideli Commodities ' . (string)($c['itemCode'] ?? '')][$kind];
         $ok = route('app-pay.done', $id);
         $ko = route('app-pay.failed', $id);
         $cur = (string)$c['currency'];
@@ -476,14 +557,22 @@ class AppPayments extends RealEstateRentShop
         if (in_array($c['status'] ?? '', ['completed', 'refunded_sold_out', 'refunded_full'], true)) {
             return (string)$c['status'];
         }
-        $paid = $kind === 'event_tickets' ? EventShop::eventProof((string)$c['method'], $query)
-            : ($kind === 're_visit_fee' ? RealEstateVisitShop::visitProof((string)$c['method'], $query) : TravelShop::proof((string)$c['method'], $query));
+        switch ($kind) {
+            case 'event_tickets': $paid = EventShop::eventProof((string)$c['method'], $query); break;
+            case 're_visit_fee': $paid = RealEstateVisitShop::visitProof((string)$c['method'], $query); break;
+            case 'com_deal': $paid = CommoditiesShop::dealProof((string)$c['method'], $query); break;
+            default: $paid = TravelShop::proof((string)$c['method'], $query);
+        }
         if (!$paid) {
             return 'not_confirmed';
         }
         try {
-            $done = $kind === 'event_tickets' ? EventShop::completeEvent($id, $uid, $paid)
-                : ($kind === 're_visit_fee' ? RealEstateVisitShop::completeVisit($id, $uid, $paid) : TravelShop::completeTravel($id, $uid, $paid));
+            switch ($kind) {
+                case 'event_tickets': $done = EventShop::completeEvent($id, $uid, $paid); break;
+                case 're_visit_fee': $done = RealEstateVisitShop::completeVisit($id, $uid, $paid); break;
+                case 'com_deal': $done = CommoditiesShop::dealComplete($id, $uid, $paid); break;
+                default: $done = TravelShop::completeTravel($id, $uid, $paid);
+            }
             return (string)($done['status'] ?? 'completed');
         } catch (\Throwable $e) {
             // paid at the gateway but not completed here: kept for the admin, never charged twice
