@@ -23,7 +23,7 @@ Route::post('/app-payments/methods', [App\Http\Controllers\AppPaymentsController
 Route::post('/app-payments/start', [App\Http\Controllers\AppPaymentsController::class, 'start'])->middleware('throttle:20,1')->name('app-payments.start');
 // F103: "I'm interested" in a Commodities post, from the app (pay a deal = kind com_deal of /start)
 Route::post('/app-payments/commodities/interest', [App\Http\Controllers\AppPaymentsController::class, 'commodityInterest'])->middleware('throttle:20,1')->name('app-payments.commodities.interest');
-Route::get('/app-payments/{id}', [App\Http\Controllers\AppPaymentsController::class, 'show'])->where('id', '(evc|trk|rvc|cmk)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:60,1')->name('app-payments.show');
+Route::get('/app-payments/{id}', [App\Http\Controllers\AppPaymentsController::class, 'show'])->where('id', '(evc|trk|rvc|cmk|rck)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:60,1')->name('app-payments.show');
 // F100: Real Estate visit fees from the app: a proof of an outside payment, cancel a planned visit (24 h rule), report a no-show (72 h)
 Route::post('/app-payments/re-visit/{id}/proof', [App\Http\Controllers\AppPaymentsController::class, 'visitProof'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('app-payments.re-visit.proof');
 Route::post('/app-payments/re-visit/{id}/cancel', [App\Http\Controllers\AppPaymentsController::class, 'visitCancel'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware('throttle:20,1')->name('app-payments.re-visit.cancel');

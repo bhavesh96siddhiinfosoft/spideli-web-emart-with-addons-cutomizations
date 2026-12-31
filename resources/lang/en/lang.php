@@ -2752,4 +2752,9 @@ return [
     'store_unavailable_title' => 'This store is not available',
     'store_unavailable_text' => 'This store is not available on Spideli at the moment. Please choose another store.',
     'store_unavailable_home' => 'Back to the home page',
+    // F110: car rental from the app
+    'apw_err_vehicle_not_available' => 'This vehicle is not available for booking.',
+    'apw_err_own_vehicle' => 'This is your own vehicle.',
+    'apw_err_days_taken' => 'The vehicle is already booked on :day.',
+    'apw_err_no_extras' => 'There is nothing to pay on this booking.',
 ];

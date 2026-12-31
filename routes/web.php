@@ -228,10 +228,10 @@ Route::post('car-rental/my-rentals/{id}/extras', [App\Http\Controllers\RentalSho
 Route::post('car-rental/my-rentals/{id}/review', [App\Http\Controllers\RentalShopController::class, 'review'])->where('id', 'RNT-[A-Z0-9]{6}')->middleware('throttle:20,1')->name('rmw.review');
 // Spideli Travel (client's answers 22 Dec; admin docs/TRAVEL-PLAN.md): the home is HomeController ("Travel Service")
 // F102: the app's in-app browser: starts the gateway of an app checkout, the gateway's return pages, the page the app watches
-Route::get('app-pay/{id}', [App\Http\Controllers\AppPaymentsController::class, 'open'])->where('id', '(evc|trk|rvc|cmk)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:30,1')->name('app-pay.open');
-Route::get('app-pay/{id}/done', [App\Http\Controllers\AppPaymentsController::class, 'done'])->where('id', '(evc|trk|rvc|cmk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.done');
-Route::get('app-pay/{id}/failed', [App\Http\Controllers\AppPaymentsController::class, 'failed'])->where('id', '(evc|trk|rvc|cmk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.failed');
-Route::get('app/return/{id}', [App\Http\Controllers\AppPaymentsController::class, 'back'])->where('id', '(evc|trk|rvc|cmk)_[0-9]+_[a-z0-9]{10}')->name('app-pay.return');
+Route::get('app-pay/{id}', [App\Http\Controllers\AppPaymentsController::class, 'open'])->where('id', '(evc|trk|rvc|cmk|rck)_[0-9]+_[a-z0-9]{10}')->middleware('throttle:30,1')->name('app-pay.open');
+Route::get('app-pay/{id}/done', [App\Http\Controllers\AppPaymentsController::class, 'done'])->where('id', '(evc|trk|rvc|cmk|rck)_[0-9]+_[a-z0-9]{10}')->name('app-pay.done');
+Route::get('app-pay/{id}/failed', [App\Http\Controllers\AppPaymentsController::class, 'failed'])->where('id', '(evc|trk|rvc|cmk|rck)_[0-9]+_[a-z0-9]{10}')->name('app-pay.failed');
+Route::get('app/return/{id}', [App\Http\Controllers\AppPaymentsController::class, 'back'])->where('id', '(evc|trk|rvc|cmk|rck)_[0-9]+_[a-z0-9]{10}')->name('app-pay.return');
 // F98: a signed-in customer's region choice, kept on the account (users/{uid}.selectedRegionId)
 Route::get('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'show'])->middleware('throttle:30,1')->name('region.choice');
 Route::post('region-choice', [App\Http\Controllers\RegionChoiceController::class, 'save'])->middleware('throttle:20,1')->name('region.choice.save');

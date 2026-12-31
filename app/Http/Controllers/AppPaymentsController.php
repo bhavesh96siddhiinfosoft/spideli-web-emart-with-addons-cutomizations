@@ -53,7 +53,7 @@ class AppPaymentsController extends Controller
     protected function error($http, $code, array $extra = [])
     {
         $key = 'lang.apw_err_' . $code;
-        $message = trans($key, ['left' => $extra['left'] ?? '', 'max' => $extra['max'] ?? '']);
+        $message = trans($key, ['left' => $extra['left'] ?? '', 'max' => $extra['max'] ?? '', 'day' => $extra['day'] ?? '']);
         return response()->json(['status' => 'error', 'code' => $code, 'message' => $message === $key ? trans('lang.apw_err_try_again') : $message] + $extra, $http);
     }
 

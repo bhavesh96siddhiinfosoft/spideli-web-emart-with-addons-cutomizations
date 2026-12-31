@@ -2602,4 +2602,9 @@ return [
     'store_unavailable_title' => 'هذا المتجر غير متاح',
     'store_unavailable_text' => 'هذا المتجر غير متاح على Spideli حاليًا. يرجى اختيار متجر آخر.',
     'store_unavailable_home' => 'العودة إلى الصفحة الرئيسية',
+    // F110: car rental from the app
+    'apw_err_vehicle_not_available' => 'هذه المركبة غير متاحة للحجز.',
+    'apw_err_own_vehicle' => 'هذه مركبتك الخاصة.',
+    'apw_err_days_taken' => 'المركبة محجوزة بالفعل في :day.',
+    'apw_err_no_extras' => 'لا يوجد شيء للدفع في هذا الحجز.',
 ];

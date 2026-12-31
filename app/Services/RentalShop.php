@@ -355,8 +355,11 @@ class RentalShop extends CommoditiesShop
 
     /* ------------------------------------------------------------ checkout */
 
-    /** Opens a booking checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)]. */
-    public static function bookCheckout($listingId, array $in, $uid, $method)
+    /**
+     * Opens a booking checkout: ['checkoutId', 'redirect' => gateway url | null (wallet: complete it at once)]. $extra from the
+     * app API (F110: source "app", requestId, appPayKeyHash): an app checkout never starts the gateway here (/app-pay/{id} does).
+     */
+    public static function bookCheckout($listingId, array $in, $uid, $method, array $extra = [])
     {
         $o = self::quote($listingId, $in);
         if ($o['ownerUid'] === (string)$uid) {
@@ -374,11 +377,11 @@ class RentalShop extends CommoditiesShop
             'total' => self::money($o['total'], $d), 'deposit' => self::money($o['deposit'], $d), 'amount' => self::money($o['amount'], $d),
             'startAt' => $o['startAt'], 'endAt' => $o['endAt'], 'days' => $o['days'], 'purpose' => $o['purpose'], 'destination' => $o['destination'],
             'licence' => $o['licence'], 'deliveryAddress' => $o['deliveryAddress'], 'sectionId' => (string)($o['listing']['sectionId'] ?? '')];
-        return self::openCheckout($uid, $method, $o, $fields, 'Spideli car rental ' . self::vehicleName($o['listing']));
+        return self::openCheckout($uid, $method, $o, $fields, 'Spideli car rental ' . self::vehicleName($o['listing']), $extra);
     }
 
     /** The extras the owner added and the customer has not paid (R14): one checkout for all of them. */
-    public static function extrasCheckout($bookingId, $uid, $method)
+    public static function extrasCheckout($bookingId, $uid, $method, array $extra = [])
     {
         $b = self::booking($bookingId, $uid);
         if (!$b) {
@@ -391,7 +394,7 @@ class RentalShop extends CommoditiesShop
         [$code, $cur] = self::currencyOf((string)($b['regionId'] ?? ''));
         $o = ['currency' => $code, 'currencyData' => $cur, 'regionId' => (string)($b['regionId'] ?? '')];
         return self::openCheckout($uid, $method, $o, ['kind' => 'extras', 'bookingId' => (string)$bookingId, 'extraIds' => $ids,
-            'amount' => self::money($sum, self::decimals($code)), 'listingId' => (string)($b['listingId'] ?? '')], 'Spideli car rental extras ' . $bookingId);
+            'amount' => self::money($sum, self::decimals($code)), 'listingId' => (string)($b['listingId'] ?? '')], 'Spideli car rental extras ' . $bookingId, $extra);
     }
 
     /** [ids, sum] of the extras not paid yet. */
@@ -409,7 +412,7 @@ class RentalShop extends CommoditiesShop
     }
 
     /** Creates rental_checkouts/{rck_...} and starts the gateway (null redirect for the wallet). */
-    protected static function openCheckout($uid, $method, array $offer, array $fields, $reason)
+    protected static function openCheckout($uid, $method, array $offer, array $fields, $reason, array $extra = [])
     {
         $methods = self::methods(['currency' => $offer['currency'], 'regionId' => $offer['regionId']]);
         if (!isset($methods[$method])) {
@@ -421,7 +424,7 @@ class RentalShop extends CommoditiesShop
         }
         $id = 'rck_' . (int)floor(microtime(true) * 1000) . '_' . self::random(10);
         $name = trim(($customer['firstName'] ?? '') . ' ' . ($customer['lastName'] ?? ''));
-        $doc = $fields + ['id' => $id, 'customerId' => (string)$uid, 'customerName' => $name, 'method' => $method, 'currency' => $offer['currency'],
+        $doc = $extra + $fields + ['id' => $id, 'customerId' => (string)$uid, 'customerName' => $name, 'method' => $method, 'currency' => $offer['currency'],
             'regionId' => $offer['regionId'], 'status' => $method === 'wallet' ? 'created' : 'paying', 'source' => 'website'];
         $r = self::http()->post(self::base() . '/rental_checkouts?documentId=' . $id, [
             'fields' => array_map([self::class, 'encode'], $doc + ['createdAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]),
@@ -429,7 +432,7 @@ class RentalShop extends CommoditiesShop
         if (!$r->successful()) {
             throw new \RuntimeException(trans('lang.rmw_failed'));
         }
-        if ($method === 'wallet') {
+        if ($method === 'wallet' || ($doc['source'] ?? '') === 'app') {
             return ['checkoutId' => $id, 'redirect' => null];
         }
         $who = ['name' => $name, 'email' => (string)($customer['email'] ?? ''), 'phone' => (string)($customer['phoneNumber'] ?? '')];
@@ -604,7 +607,7 @@ class RentalShop extends CommoditiesShop
                     'startAt' => $c['startAt'], 'endAt' => $c['endAt'], 'days' => $days, 'purpose' => (string)$c['purpose'], 'destination' => (string)$c['destination'],
                     'licence' => (string)$c['licence'] !== '' ? ['url' => (string)$c['licence']] : null,
                     'delivery' => (string)$c['deliveryAddress'] !== '' ? ['address' => (string)$c['deliveryAddress']] : null,
-                    'extras' => [], 'channel' => 'website',
+                    'extras' => [], 'channel' => ($c['source'] ?? '') === 'app' ? 'app' : 'website',   // F110
                 ], ['createdAt', 'updatedAt']);
                 foreach ($days as $day) {
                     $writes[] = self::put('rental_taken/' . $lid . '_' . str_replace('-', '', $day), ['listingId' => $lid, 'date' => $day, 'bookingId' => $code]);

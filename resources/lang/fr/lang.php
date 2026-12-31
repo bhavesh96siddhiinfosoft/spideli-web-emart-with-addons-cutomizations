@@ -2735,4 +2735,9 @@ return [
     'store_unavailable_title' => 'Cet établissement n\'est pas disponible',
     'store_unavailable_text' => 'Cet établissement n\'est pas disponible sur Spideli pour le moment. Veuillez en choisir un autre.',
     'store_unavailable_home' => 'Retour à l\'accueil',
+    // F110: car rental from the app
+    'apw_err_vehicle_not_available' => 'Ce véhicule n\'est pas disponible à la réservation.',
+    'apw_err_own_vehicle' => 'C\'est votre propre véhicule.',
+    'apw_err_days_taken' => 'Le véhicule est déjà réservé le :day.',
+    'apw_err_no_extras' => 'Il n\'y a rien à payer sur cette réservation.',
 ];
