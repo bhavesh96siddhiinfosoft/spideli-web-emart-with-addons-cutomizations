@@ -269,7 +269,7 @@ class CarpoolShop extends ProviderSubscription
         $d = self::decimals($code);
         $seatPrice = round($seatPrice, $d);
         $subTotal = round($seatPrice * $seats, $d);
-        [$commission, $rate] = self::bookingCommission($section, $subTotal, $code);
+        [$commission, $rate] = self::bookingCommission(\App\Support\SectionRegion::forRegion($section, (string)($ride['regionId'] ?? '')), $subTotal, $code);   // F113
         $settings = self::settings($section);
         $customer = null;
         if ($customerId !== null) {

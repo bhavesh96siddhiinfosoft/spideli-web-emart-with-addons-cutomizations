@@ -2515,6 +2515,54 @@
         return globalAdminCommissionPromise;
     }
 
+    /* F113: a section's amounts per region (sections/{id}.regionAmounts {regionId: {platformFee, referralAmount,
+     * adminCommission, productServiceCommission}}, each optional). Returns the section as it applies in that region
+     * (a copy; the same keys): the region's platform fee and referral amount, and its admin / product commission when
+     * the section's type is "fixed" (a percentage is the same in every currency). Missing = the section's own amount.
+     * The same rule as App\Helpers\SectionRegion::forRegion() and the other panels / apps. */
+    function spideliSectionForRegion(section, regionId) {
+        var a = section && regionId && section.regionAmounts ? section.regionAmounts[regionId] : null;
+        if (!a) {
+            return section;
+        }
+        var amount = function (v) {
+            if (v === null || v === undefined || v === '' || typeof v === 'boolean' || isNaN(parseFloat(v)) || !isFinite(v) || parseFloat(v) < 0) {
+                return null;
+            }
+            return parseFloat(v);
+        };
+        var like = function (old, v) { return typeof old === 'string' ? String(v) : v; };
+        var out = Object.assign({}, section);
+        var v;
+        if ((v = amount(a.platformFee)) !== null && out.platformFee && typeof out.platformFee === 'object') {
+            out.platformFee = Object.assign({}, out.platformFee, { fee: like(out.platformFee.fee, v) });
+        }
+        if ((v = amount(a.referralAmount)) !== null) {
+            out.referralAmount = like(out.referralAmount === undefined ? '' : out.referralAmount, v);
+        }
+        if ((v = amount(a.adminCommission)) !== null && out.adminCommision && out.adminCommision.type === 'fixed') {
+            out.adminCommision = Object.assign({}, out.adminCommision, { commission: like(out.adminCommision.commission, v) });
+        }
+        if ((v = amount(a.productServiceCommission)) !== null && out.productServiceCommission && out.productServiceCommission.type === 'fixed') {
+            out.productServiceCommission = Object.assign({}, out.productServiceCommission, { commission: like(out.productServiceCommission.commission, v) });
+        }
+        return out;
+    }
+
+    /* F113: the section as it applies to this customer: the amounts of their active region (F98; the stores they see are
+     * the stores of that region). A region that cannot be resolved = the section's own amounts. */
+    async function spideliSectionForCustomer(section) {
+        if (!section) {
+            return section;
+        }
+        var regionId = '';
+        try {
+            regionId = await getActiveRegionId();
+        } catch (e) {
+        }
+        return spideliSectionForRegion(section, regionId || '');
+    }
+
     async function sectionCommissionEffective(sectionCommission) {
         if (!sectionCommission || typeof sectionCommission !== 'object') {
             return sectionCommission;
@@ -2566,7 +2614,7 @@
 
          if(getCookie('section_id')){
             let sectionRef = await database.collection('sections').doc(getCookie('section_id')).get();
-            var adminCommissionSettings = sectionRef.data();
+            var adminCommissionSettings = await spideliSectionForCustomer(sectionRef.data());   // F113: the region's amounts
 
             /* A SECTION COOKIE CAN OUTLIVE THE SECTION. It is kept for a year,
              * and the section behind it can be deleted or renamed in the admin
@@ -6087,8 +6135,13 @@
                     if (!sectionId) {
                         return none;
                     }
-                    return database.collection('sections').doc(sectionId).get().then(function (s) {
-                        return pick(s.exists ? s.data().productServiceCommission : null) || none;
+                    return database.collection('sections').doc(sectionId).get().then(async function (s) {
+                        // F113: a fixed amount of the owner's region (else the customer's)
+                        var sec = s.exists ? s.data() : null;
+                        if (sec) {
+                            sec = (o && o.regionId) ? spideliSectionForRegion(sec, o.regionId) : await spideliSectionForCustomer(sec);
+                        }
+                        return pick(sec ? sec.productServiceCommission : null) || none;
                     });
                 });
             }).catch(function (err) {

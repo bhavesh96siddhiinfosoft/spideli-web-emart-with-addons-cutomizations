@@ -131,6 +131,7 @@ class OrderLineAddons
         }
         $vendor = self::doc('vendors/' . $vendorId);
         $section = $vendor && !empty($vendor['section_id']) ? self::doc('sections/' . $vendor['section_id']) : null;
+        $section = SectionRegion::forRegion($section, (string)($vendor['regionId'] ?? ''));   // F113: the store's region
         $sectionRule = $section['adminCommision'] ?? null;
         if (!is_array($sectionRule) || ($sectionRule['enable'] ?? false) !== true) {
             return null;

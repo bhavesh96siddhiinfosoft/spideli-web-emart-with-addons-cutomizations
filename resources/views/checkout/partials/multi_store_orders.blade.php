@@ -42,7 +42,7 @@
             if (!snap.exists) {
                 return {commission: 0, type: 'fixed'};
             }
-            var res = await sectionCommissionEffective(snap.data().adminCommision);
+            var res = await sectionCommissionEffective((await spideliSectionForCustomer(snap.data())).adminCommision);   // F113
             if (!res.enable) {
                 return {commission: 0, type: 'fixed'};
             }

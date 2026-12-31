@@ -317,7 +317,7 @@
         async function getAdminCommission() {
             database.collection('sections').doc(section_id).get().then(async function(AdminCommissionSnapshots) {
                 if (AdminCommissionSnapshots.exists) {
-                    var AdminCommissionRes = await sectionCommissionEffective(AdminCommissionSnapshots.data().adminCommision);
+                    var AdminCommissionRes = await sectionCommissionEffective((await spideliSectionForCustomer(AdminCommissionSnapshots.data())).adminCommision);   // F113
                     var AdminCommissionValueBase = AdminCommissionRes.commission;
                     var AdminCommissionTypeBase = AdminCommissionRes.type;
                     if (AdminCommissionRes.enable && main_vendor_id) {

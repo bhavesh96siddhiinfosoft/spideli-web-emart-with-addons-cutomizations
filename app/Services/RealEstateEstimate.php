@@ -85,6 +85,7 @@ class RealEstateEstimate extends ProviderSubscription
         if ($own && in_array($own['type'] ?? '', ['percentage', 'fixed'], true) && is_numeric($own['commission'] ?? null)) {
             return ['type' => $own['type'], 'commission' => (float)$own['commission']];
         }
+        $section = \App\Support\SectionRegion::forRegion($section, (string)($agency['regionId'] ?? ''));   // F113: the agency's region
         $sc = is_array($section['adminCommision'] ?? null) ? $section['adminCommision'] : null;
         if ($sc && self::on($sc['enable'] ?? null) && is_numeric($sc['commission'] ?? null)) {
             return ['type' => stripos((string)($sc['type'] ?? ''), 'percent') !== false ? 'percentage' : 'fixed', 'commission' => (float)$sc['commission']];

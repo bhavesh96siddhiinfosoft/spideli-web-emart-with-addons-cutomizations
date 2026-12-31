@@ -321,7 +321,7 @@
                                        adminCommision - `.enable` on the section was
                                        always undefined, so rental commission was
                                        never recorded. */
-                                    const AdminCommissionRes = (await sectionCommissionEffective(doc.data().adminCommision)) || {};
+                                    const AdminCommissionRes = (await sectionCommissionEffective((await spideliSectionForCustomer(doc.data())).adminCommision)) || {};   // F113
 
                                     var AdminCommissionValueBase = AdminCommissionRes.commission;
                                     var AdminCommissionTypeBase = AdminCommissionRes.type;

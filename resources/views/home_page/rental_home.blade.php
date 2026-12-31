@@ -146,7 +146,7 @@
     var adminCommissionRef = database.collection('sections').where('id', '==', section_id);
     adminCommissionRef.get().then(async function (AdminCommissionSnapshots) {
         if (AdminCommissionSnapshots.docs.length > 0) {
-            AdminCommissionRes = AdminCommissionSnapshots.docs[0].data();
+            AdminCommissionRes = await spideliSectionForCustomer(AdminCommissionSnapshots.docs[0].data());   // F113
             var data = await sectionCommissionEffective(AdminCommissionRes.adminCommision);
             if (data.enable) {
                 adminCommission = data.commission;

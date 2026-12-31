@@ -853,7 +853,7 @@ session_start();
                                 /* The global switch applies; and the flag is on
                                    adminCommision - `.enable` on the section was
                                    always undefined, so this never applied. */
-                                const AdminCommissionRes = (await sectionCommissionEffective(doc.data().adminCommision)) || {};
+                                const AdminCommissionRes = (await sectionCommissionEffective((await spideliSectionForCustomer(doc.data())).adminCommision)) || {};   // F113
 
                                 var AdminCommissionValueBase = AdminCommissionRes.commission;
                                 var AdminCommissionTypeBase = AdminCommissionRes.type;
@@ -927,7 +927,7 @@ session_start();
     var AdminCommission = database.collection('sections').where('id', '==', section_id);
     AdminCommission.get().then(async function (AdminCommissionSnapshots) {
         if (AdminCommissionSnapshots.docs.length > 0) {
-            AdminCommissionRes = AdminCommissionSnapshots.docs[0].data();
+            AdminCommissionRes = await spideliSectionForCustomer(AdminCommissionSnapshots.docs[0].data());   // F113
             var data = await sectionCommissionEffective(AdminCommissionRes.adminCommision);
             if (data && data.enable) {
                 AdminCommission = data.commission;

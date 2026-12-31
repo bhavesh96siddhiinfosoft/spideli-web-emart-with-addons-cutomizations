@@ -226,6 +226,7 @@ class EventShop extends ProviderSubscription
             return ['type' => $c['type'], 'value' => (float)($c['value'] ?? 0)];
         }
         $section = preg_match(self::DOC_ID, (string)($e['sectionId'] ?? '')) ? self::get('sections/' . $e['sectionId']) : null;
+        $section = \App\Support\SectionRegion::forRegion($section, (string)($e['regionId'] ?? ''));   // F113: the event's region
         $s = $section['adminCommision'] ?? null;
         if (is_array($s) && self::on($s['enable'] ?? null) && in_array($s['type'] ?? '', ['percentage', 'fixed'], true)) {
             return ['type' => $s['type'], 'value' => (float)($s['commission'] ?? 0)];

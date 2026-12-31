@@ -265,7 +265,8 @@ class ParcelController extends Controller
         $commission = ParcelPricing::commissionRule(
             FirestoreHelper::getDocument('settings/AdminCommission') ?: null,
             FirestoreHelper::getDocument('settings/ParcelPricing') ?: null,
-            $sectionId !== '' ? (FirestoreHelper::getDocument('sections/' . $sectionId) ?: null) : null
+            // F113: the section's amounts of the parcel's region
+            \App\Support\SectionRegion::forRegion($sectionId !== '' ? (FirestoreHelper::getDocument('sections/' . $sectionId) ?: null) : null, (string)($details['regionId'] ?? ''))
         );
 
         /* Point 103: the busy multiplier for the pickup point, now, and the

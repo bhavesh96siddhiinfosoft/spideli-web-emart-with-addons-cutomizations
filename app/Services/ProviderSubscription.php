@@ -74,6 +74,7 @@ class ProviderSubscription extends FinanceTopup
             return $none;
         }
         $section = preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string)$sectionId) ? self::get('sections/' . $sectionId) : null;
+        $section = \App\Support\SectionRegion::forRegion($section, (string)($provider['regionId'] ?? ''));   // F113: the provider's region
         $sectionRate = is_array($section['adminCommision'] ?? null) ? $section['adminCommision'] : null;
         if (!$sectionRate || !self::on($sectionRate['enable'] ?? null)) {
             return $none;
