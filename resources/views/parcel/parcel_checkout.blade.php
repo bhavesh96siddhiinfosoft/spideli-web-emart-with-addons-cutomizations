@@ -237,6 +237,14 @@ session_start();
                                         <option value="sebpay_gn" style="display: none;" id="sebpay_gn_box">
                                             {{trans('lang.sebpay_gn')}}
                                         </option>
+                                        {{-- F78 Wave (XOF): shown by showWaveOption() (layouts/footer) --}}
+                                        <option value="wave" style="display: none;" id="wave_box">
+                                            {{trans('lang.wave')}}
+                                        </option>
+                                        {{-- F78 Kratos Pay (XAF): shown by showKratosOption() (layouts/footer) --}}
+                                        <option value="kratos" style="display: none;" id="kratos_box">
+                                            {{trans('lang.kratos')}}
+                                        </option>
                                         {{-- #92 PI-SPI: shown by showPiSpiOption() (layouts/footer) --}}
                                         <option value="pispi" style="display: none;" id="pispi_box">
                                             {{trans('lang.pispi')}}
@@ -1674,7 +1682,7 @@ session_start();
                     }
                 });
 
-            } else if ((payment_method == "orangepay" || payment_method == "mycoolpay" || payment_method == "mypvit" || payment_method == "sebpay_cm" || payment_method == "sebpay_gn" || payment_method == "pispi")) {
+            } else if ((payment_method == "orangepay" || payment_method == "mycoolpay" || payment_method == "mypvit" || payment_method == "sebpay_cm" || payment_method == "sebpay_gn" || payment_method == "wave" || payment_method == "kratos" || payment_method == "pispi")) {
 
                 var orangepay_enable = $("#orangepay_enable").val();
                 var orangepay_isSandbox = $("#orangepay_isSandbox").val();

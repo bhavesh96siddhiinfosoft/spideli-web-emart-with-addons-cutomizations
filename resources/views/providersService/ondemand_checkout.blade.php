@@ -156,6 +156,16 @@
                                 <input type="radio" name="payment_method" id="sebpay_gn" value="sebpay_gn" class="custom-control-input">
                                 <label class="custom-control-label" for="sebpay_gn">{{ trans('lang.sebpay_gn') }}</label>
                             </div>
+                            {{-- F78 Wave (XOF): shown by showWaveOption() (layouts/footer) --}}
+                            <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="wave_box">
+                                <input type="radio" name="payment_method" id="wave" value="wave" class="custom-control-input">
+                                <label class="custom-control-label" for="wave">{{ trans('lang.wave') }}</label>
+                            </div>
+                            {{-- F78 Kratos Pay (XAF): shown by showKratosOption() (layouts/footer) --}}
+                            <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="kratos_box">
+                                <input type="radio" name="payment_method" id="kratos" value="kratos" class="custom-control-input">
+                                <label class="custom-control-label" for="kratos">{{ trans('lang.kratos') }}</label>
+                            </div>
                             {{-- #92 PI-SPI: shown by showPiSpiOption() (layouts/footer) --}}
                             <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="pispi_box">
                                 <input type="radio" name="payment_method" id="pispi" value="pispi" class="custom-control-input">
@@ -1105,7 +1115,7 @@
                                 window.location.href = "{{ route('ondemand-pay') }}";
                             }
                         });
-                    } else if ((payment_method == "orangepay" || payment_method == "mycoolpay" || payment_method == "mypvit" || payment_method == "sebpay_cm" || payment_method == "sebpay_gn" || payment_method == "pispi")) {
+                    } else if ((payment_method == "orangepay" || payment_method == "mycoolpay" || payment_method == "mypvit" || payment_method == "sebpay_cm" || payment_method == "sebpay_gn" || payment_method == "wave" || payment_method == "kratos" || payment_method == "pispi")) {
                         var orangepay_enable = $("#orangepay_enable").val();
                         var orangepay_isSandbox = $("#orangepay_isSandbox").val();
                         var orangepay_clientId = $("#orangepay_clientId").val();

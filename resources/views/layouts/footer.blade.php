@@ -3386,7 +3386,9 @@
         'mypvit_box': 'mypvit_settings',
         'sebpay_cm_box': 'sebpay_cm_settings',
         'sebpay_gn_box': 'sebpay_gn_settings',
-        'pispi_box': 'pispi_settings'
+        'pispi_box': 'pispi_settings',
+        'wave_box': 'wave_settings',
+        'kratos_box': 'kratos_settings'
     };
 
     /* #92: MyCoolPay. Every payment screen has a hidden #mycoolpay_box; it is
@@ -3480,6 +3482,37 @@
         });
     }
     $(document).ready(function () { showSebpayOption('cm'); showSebpayOption('gn'); });
+
+    /* F78: Wave (#wave_box, XOF) and Kratos Pay (#kratos_box, XAF): enabled, with their keys, and a region paying in
+     * that gateway's currency. enforcePaymentMethodRegions() removes them outside their regions. */
+    function showF78Option(boxId, docId, want, ready) {
+        if (!document.getElementById(boxId)) {
+            return;
+        }
+        database.collection('settings').doc(docId).get().then(async function (doc) {
+            var d = doc.exists ? doc.data() : null;
+            if (!(d && (d.isEnabled === true || d.enable === true) && ready(d))) {
+                return;
+            }
+            try {
+                var cur = await getRegionCurrency();
+                var code = cur && cur.code ? String(cur.code).toUpperCase() : '';
+                if (code !== '' && code !== want) {
+                    $('#' + boxId).remove();
+                    return;
+                }
+            } catch (e) {
+                console.error(docId + ': region currency unknown', e);
+            }
+            $('#' + boxId).show();
+        }).catch(function (e) {
+            console.error(docId + ' could not be read', e);
+        });
+    }
+    $(document).ready(function () {
+        showF78Option('wave_box', 'wave_settings', 'XOF', function (d) { return !!d.apiKey; });
+        showF78Option('kratos_box', 'kratos_settings', 'XAF', function (d) { return !!(d.apiKey && d.applicationId); });
+    });
 
     /* #92: PI-SPI (BCEAO): enabled, set up, and a region paying in XOF. The
      * client secret, API key and certificate are only used on the server. */

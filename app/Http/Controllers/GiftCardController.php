@@ -313,6 +313,24 @@ class GiftCardController extends Controller
                 } catch (\Throwable $e) {
                     return redirect()->route('customize.giftcard')->with('mycoolpay_error', $e->getMessage());
                 }
+} else if ($cart['gift_cart_order']['payment_method'] == 'wave') {
+                // Wave, F78 (App\Services\Wave); the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\Wave::start('giftcard', $cart['gift_cart_order']['total_pay'], $cart['gift_cart_order']['currencyData']['code'] ?? '', 'Spideli gift card',
+                        ['name' => $cart['gift_cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('giftcard.success'), route('customize.giftcard')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('customize.giftcard')->with('mycoolpay_error', $e->getMessage());
+                }
+} else if ($cart['gift_cart_order']['payment_method'] == 'kratos') {
+                // Kratos Pay, F78 (App\Services\KratosPay): card or Orange / MTN MoMo, chosen on our page; the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\KratosPay::start('giftcard', $cart['gift_cart_order']['total_pay'], $cart['gift_cart_order']['currencyData']['code'] ?? '', 'Spideli gift card',
+                        ['name' => $cart['gift_cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('giftcard.success'), route('customize.giftcard')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('customize.giftcard')->with('mycoolpay_error', $e->getMessage());
+                }
 } else if ($cart['gift_cart_order']['payment_method'] == 'pispi') {
                 // #92: PI-SPI (App\Services\PiSpi): our page takes the customer's alias; the credentials stay on the server.
                 try {
@@ -605,6 +623,24 @@ class GiftCardController extends Controller
         if (isset($_GET['sebpay_token'])) {
             $sebpay_paid = \App\Services\Sebpay::confirmed($_GET['sebpay_token'], 'giftcard');   // #92: proven with Sebpay (session approved)
             if ($sebpay_paid) {
+                $cart['payment_status'] = true;
+                Session::put('gift_cart', $cart);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['wave_token'])) {
+            $wave_paid = \App\Services\Wave::confirmed($_GET['wave_token'], 'giftcard');   // F78: proven with Wave (session complete and succeeded)
+            if ($wave_paid) {
+                $cart['payment_status'] = true;
+                Session::put('gift_cart', $cart);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['kratos_token'])) {
+            $kratos_paid = \App\Services\KratosPay::confirmed($_GET['kratos_token'], 'giftcard');   // F78: proven with Kratos Pay (transaction success)
+            if ($kratos_paid) {
                 $cart['payment_status'] = true;
                 Session::put('gift_cart', $cart);
                 Session::put('success', 'Payment successful');

@@ -23,7 +23,7 @@ class ProviderSubscription extends FinanceTopup
     const SUB_FLOW = 'provider_subscription';
     const CHECKOUT_MAX_AGE = 1800;
     /** gateway => the currencies it takes (the gateway services refuse the others). */
-    const GATEWAY_CURRENCIES = ['mycoolpay' => ['XAF'], 'mypvit' => ['XAF'], 'sebpay_cm' => ['XAF'], 'sebpay_gn' => ['GNF'], 'pispi' => ['XOF']];
+    const GATEWAY_CURRENCIES = ['mycoolpay' => ['XAF'], 'mypvit' => ['XAF'], 'sebpay_cm' => ['XAF'], 'sebpay_gn' => ['GNF'], 'pispi' => ['XOF'], 'wave' => ['XOF'], 'kratos' => ['XAF']];
 
     /* ------------------------------------------------------------ the offer */
 
@@ -166,6 +166,8 @@ class ProviderSubscription extends FinanceTopup
             case 'mypvit': $url = MyPVit::start(self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_cm': $url = Sebpay::start('cm', self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_gn': $url = Sebpay::start('gn', self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
+            case 'wave': $url = Wave::start(self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
+            case 'kratos': $url = KratosPay::start(self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'pispi': $url = PiSpi::start(self::SUB_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             default: throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
         }
@@ -192,6 +194,8 @@ class ProviderSubscription extends FinanceTopup
             case 'mycoolpay': $p = MyCoolPay::confirmed($query['mycoolpay_token'] ?? null, self::SUB_FLOW); break;
             case 'mypvit': $p = MyPVit::confirmed($query['mypvit_token'] ?? null, self::SUB_FLOW); break;
             case 'sebpay_cm': case 'sebpay_gn': $p = Sebpay::confirmed($query['sebpay_token'] ?? null, self::SUB_FLOW); break;
+            case 'wave': $p = Wave::confirmed($query['wave_token'] ?? null, self::SUB_FLOW); break;
+            case 'kratos': $p = KratosPay::confirmed($query['kratos_token'] ?? null, self::SUB_FLOW); break;
             case 'pispi': $p = PiSpi::confirmed($query['pispi_token'] ?? null, self::SUB_FLOW); break;
             default: $p = false;
         }

@@ -649,6 +649,8 @@ class CarpoolShop extends ProviderSubscription
             case 'mypvit': return MyPVit::start(self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'sebpay_cm': return Sebpay::start('cm', self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'sebpay_gn': return Sebpay::start('gn', self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
+            case 'wave': return Wave::start(self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
+            case 'kratos': return KratosPay::start(self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'pispi': return PiSpi::start(self::FLOW, $amount, $currency, $reason, $who, $ok, $ko);
         }
         throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
@@ -1066,6 +1068,8 @@ class CarpoolShop extends ProviderSubscription
             case 'mypvit': $url = MyPVit::start(self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_cm': $url = Sebpay::start('cm', self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_gn': $url = Sebpay::start('gn', self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
+            case 'wave': $url = Wave::start(self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
+            case 'kratos': $url = KratosPay::start(self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
             case 'pispi': $url = PiSpi::start(self::FLOW, $amount, $o['currency'], $reason, $who, $ok, $ko); break;
             default: throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
         }
@@ -1089,6 +1093,8 @@ class CarpoolShop extends ProviderSubscription
             case 'mycoolpay': $p = MyCoolPay::confirmed($query['mycoolpay_token'] ?? null, self::FLOW); break;
             case 'mypvit': $p = MyPVit::confirmed($query['mypvit_token'] ?? null, self::FLOW); break;
             case 'sebpay_cm': case 'sebpay_gn': $p = Sebpay::confirmed($query['sebpay_token'] ?? null, self::FLOW); break;
+            case 'wave': $p = Wave::confirmed($query['wave_token'] ?? null, self::FLOW); break;
+            case 'kratos': $p = KratosPay::confirmed($query['kratos_token'] ?? null, self::FLOW); break;
             case 'pispi': $p = PiSpi::confirmed($query['pispi_token'] ?? null, self::FLOW); break;
             default: $p = false;
         }

@@ -163,6 +163,8 @@ class RealEstateVisitShop extends RealEstateRentShop
             case 'mypvit': return MyPVit::start(self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'sebpay_cm': return Sebpay::start('cm', self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'sebpay_gn': return Sebpay::start('gn', self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
+            case 'wave': return Wave::start(self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
+            case 'kratos': return KratosPay::start(self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
             case 'pispi': return PiSpi::start(self::VISIT_FLOW, $amount, $currency, $reason, $who, $ok, $ko);
         }
         throw new \RuntimeException(trans('lang.provider_sub_method_unavailable'));
@@ -183,6 +185,8 @@ class RealEstateVisitShop extends RealEstateRentShop
             case 'mycoolpay': $p = MyCoolPay::confirmed($query['mycoolpay_token'] ?? null, self::VISIT_FLOW); break;
             case 'mypvit': $p = MyPVit::confirmed($query['mypvit_token'] ?? null, self::VISIT_FLOW); break;
             case 'sebpay_cm': case 'sebpay_gn': $p = Sebpay::confirmed($query['sebpay_token'] ?? null, self::VISIT_FLOW); break;
+            case 'wave': $p = Wave::confirmed($query['wave_token'] ?? null, self::VISIT_FLOW); break;
+            case 'kratos': $p = KratosPay::confirmed($query['kratos_token'] ?? null, self::VISIT_FLOW); break;
             case 'pispi': $p = PiSpi::confirmed($query['pispi_token'] ?? null, self::VISIT_FLOW); break;
             default: $p = false;
         }

@@ -18,5 +18,8 @@ class VerifyCsrfToken extends Middleware
         'mypvit/callback/*',
         // #92: Sebpay posts its signed payment notices here (X-SebPay-Signature checked).
         'sebpay/*/callback/*',
+        // F78: Wave and Kratos Pay post their signed events here (Wave-Signature / X-Signature checked).
+        'wave/webhook',
+        'kratos/webhook',
     ];
 }

@@ -29,6 +29,8 @@ use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\MyCoolPayController;
 use App\Http\Controllers\MyPVitController;
 use App\Http\Controllers\SebpayController;
+use App\Http\Controllers\WaveController;
+use App\Http\Controllers\KratosPayController;
 use App\Http\Controllers\PiSpiController;
 use App\Http\Controllers\FinanceTopupController;
 use App\Http\Controllers\TrendingController;
@@ -136,6 +138,15 @@ Route::get('mypvit/status/{reference}', [MyPVitController::class, 'status'])->wh
 // #92 Sebpay: the return and callback links sent with each payment (see App\Services\Sebpay).
 Route::get('sebpay/{country}/return', [SebpayController::class, 'back'])->where('country', 'cm|gn')->name('sebpay.return');
 Route::post('sebpay/{country}/callback/{token}', [SebpayController::class, 'callback'])->where(['country' => 'cm|gn', 'token' => '[a-f0-9]{40}'])->name('sebpay.callback');
+// F78 Wave: the return link sent with each checkout session, and the webhook registered in the Wave Business portal (see App\Services\Wave).
+Route::get('wave/return', [WaveController::class, 'back'])->name('wave.return');
+Route::post('wave/webhook', [WaveController::class, 'webhook'])->middleware('throttle:120,1')->name('wave.webhook');
+// F78 Kratos Pay: the customer chooses a card or Mobile Money on our page; the return link; the signed webhook (see App\Services\KratosPay).
+Route::get('kratos/pay', [KratosPayController::class, 'choose'])->name('kratos.pay');
+Route::post('kratos/pay', [KratosPayController::class, 'pay'])->middleware('throttle:20,1')->name('kratos.pay.submit');
+Route::get('kratos/return', [KratosPayController::class, 'back'])->name('kratos.return');
+Route::get('kratos/cancel', [KratosPayController::class, 'cancel'])->name('kratos.cancel');
+Route::post('kratos/webhook', [KratosPayController::class, 'webhook'])->middleware('throttle:120,1')->name('kratos.webhook');
 // #92: PI-SPI (the customer gives their alias on our page, then accepts in their bank app)
 Route::get('pispi/pay', [PiSpiController::class, 'pay'])->name('pispi.pay');
 Route::post('pispi/request', [PiSpiController::class, 'request'])->middleware('throttle:20,1')->name('pispi.request');

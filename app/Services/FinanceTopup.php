@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Finance F14: a Spideli Finance top-up paid with one of the client's
- * gateways (#92: MyCoolPay, MyPVIT, Sebpay, PI-SPI), whose secret keys stay on
+ * gateways (#92: MyCoolPay, MyPVIT, Sebpay, PI-SPI; F78: Wave, Kratos Pay), whose secret keys stay on
  * this server. No Finance screen is added to the website:
  *
  *  1. the app writes finance_topups/{id} { userId, regionId, gateway, amount
@@ -34,6 +34,9 @@ class FinanceTopup
         'sebpay_cm' => ['sebpay_cm_settings', ['mobile_money'], 'Sebpay Cameroun'],
         'sebpay_gn' => ['sebpay_gn_settings', ['mobile_money'], 'Sebpay Guinée'],
         'pispi' => ['pispi_settings', ['mobile_money'], 'PI-SPI'],
+        // F78
+        'wave' => ['wave_settings', ['wave'], 'Wave'],
+        'kratos' => ['kratos_settings', ['mobile_money', 'card'], 'Kratos Pay'],
     ];
     const FLOW = 'finance_topup';
     const MAX_AGE = 1800;          // a top-up request is valid 30 minutes
@@ -246,6 +249,8 @@ class FinanceTopup
             case 'mypvit': return MyPVit::start(self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
             case 'sebpay_cm': return Sebpay::start('cm', self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
             case 'sebpay_gn': return Sebpay::start('gn', self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
+            case 'wave': return Wave::start(self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
+            case 'kratos': return KratosPay::start(self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
             case 'pispi': return PiSpi::start(self::FLOW, $major, $c['currency'], $reason, $customer, $ok, $ko);
         }
         throw new \RuntimeException(trans('lang.finance_topup_unavailable'));
@@ -258,6 +263,8 @@ class FinanceTopup
             case 'mycoolpay': $p = MyCoolPay::confirmed($query['mycoolpay_token'] ?? null, self::FLOW); break;
             case 'mypvit': $p = MyPVit::confirmed($query['mypvit_token'] ?? null, self::FLOW); break;
             case 'sebpay_cm': case 'sebpay_gn': $p = Sebpay::confirmed($query['sebpay_token'] ?? null, self::FLOW); break;
+            case 'wave': $p = Wave::confirmed($query['wave_token'] ?? null, self::FLOW); break;
+            case 'kratos': $p = KratosPay::confirmed($query['kratos_token'] ?? null, self::FLOW); break;
             case 'pispi': $p = PiSpi::confirmed($query['pispi_token'] ?? null, self::FLOW); break;
             default: $p = false;
         }

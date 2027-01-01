@@ -359,6 +359,8 @@ class EventShop extends ProviderSubscription
             case 'mypvit': $url = MyPVit::start(self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_cm': $url = Sebpay::start('cm', self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'sebpay_gn': $url = Sebpay::start('gn', self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
+            case 'wave': $url = Wave::start(self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
+            case 'kratos': $url = KratosPay::start(self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             case 'pispi': $url = PiSpi::start(self::EVENT_FLOW, $amount, $offer['currency'], $reason, $who, $ok, $ko); break;
             default: throw new \RuntimeException(trans('lang.event_method_unavailable'));
         }
@@ -385,6 +387,8 @@ class EventShop extends ProviderSubscription
             case 'mycoolpay': $p = MyCoolPay::confirmed($query['mycoolpay_token'] ?? null, self::EVENT_FLOW); break;
             case 'mypvit': $p = MyPVit::confirmed($query['mypvit_token'] ?? null, self::EVENT_FLOW); break;
             case 'sebpay_cm': case 'sebpay_gn': $p = Sebpay::confirmed($query['sebpay_token'] ?? null, self::EVENT_FLOW); break;
+            case 'wave': $p = Wave::confirmed($query['wave_token'] ?? null, self::EVENT_FLOW); break;
+            case 'kratos': $p = KratosPay::confirmed($query['kratos_token'] ?? null, self::EVENT_FLOW); break;
             case 'pispi': $p = PiSpi::confirmed($query['pispi_token'] ?? null, self::EVENT_FLOW); break;
             default: $p = false;
         }

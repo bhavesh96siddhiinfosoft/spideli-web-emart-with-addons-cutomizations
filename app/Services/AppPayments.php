@@ -29,7 +29,7 @@ class AppPayments extends RealEstateRentShop
 {
     const KINDS = ['event_tickets', 'travel_booking', 're_visit_fee', 'com_deal', 'car_rental', 'car_rental_extras'];   // re_visit_fee: F100; com_deal: F103; car_rental(_extras): F110
     const RENTAL_FIELDS = ['withDriver', 'unit', 'date', 'time', 'days', 'hours', 'purpose', 'destination', 'licence', 'delivery', 'deliveryAddress'];
-    const GATEWAY_KEYS = ['mycoolpay', 'mypvit', 'sebpay_cm', 'sebpay_gn', 'pispi'];
+    const GATEWAY_KEYS = ['mycoolpay', 'mypvit', 'sebpay_cm', 'sebpay_gn', 'pispi', 'wave', 'kratos'];
     const REQUEST_ID = '/^[A-Za-z0-9-]{8,64}$/';
     const REQUEST_TTL = 86400;
     const MAX_HOLDER = 80;
@@ -641,6 +641,8 @@ class AppPayments extends RealEstateRentShop
             case 'mypvit': return MyPVit::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
             case 'sebpay_cm': return Sebpay::start('cm', $flow, $amount, $cur, $reason, $who, $ok, $ko);
             case 'sebpay_gn': return Sebpay::start('gn', $flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'wave': return Wave::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
+            case 'kratos': return KratosPay::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
             case 'pispi': return PiSpi::start($flow, $amount, $cur, $reason, $who, $ok, $ko);
         }
         throw new \RuntimeException(trans('lang.apw_unknown'));

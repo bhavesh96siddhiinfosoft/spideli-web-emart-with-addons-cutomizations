@@ -227,6 +227,24 @@ class RentalController extends Controller
                 Session::save();
             }
         }
+        if (isset($_GET['wave_token'])) {
+            $wave_paid = \App\Services\Wave::confirmed($_GET['wave_token'], 'rental');   // F78: proven with Wave (session complete and succeeded)
+            if ($wave_paid) {
+                $rentalCarsData['payment_status'] = true;
+                Session::put('rentalCarsData', $rentalCarsData);
+                Session::put('success', 'Your payment was successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['kratos_token'])) {
+            $kratos_paid = \App\Services\KratosPay::confirmed($_GET['kratos_token'], 'rental');   // F78: proven with Kratos Pay (transaction success)
+            if ($kratos_paid) {
+                $rentalCarsData['payment_status'] = true;
+                Session::put('rentalCarsData', $rentalCarsData);
+                Session::put('success', 'Your payment was successful');
+                Session::save();
+            }
+        }
         if (isset($_GET['pispi_token'])) {
             $pispi_paid = \App\Services\PiSpi::confirmed($_GET['pispi_token'], 'rental');   // #92: proven with PI-SPI (request IRREVOCABLE)
             if ($pispi_paid) {
@@ -565,6 +583,24 @@ class RentalController extends Controller
                 // #92: Sebpay Guinée (App\Services\Sebpay); the keys stay on the server.
                 try {
                     return redirect()->away(\App\Services\Sebpay::start('gn', 'rental', $rentalCarsData['cart_order']['total_pay'], $rentalCarsData['cart_order']['currencyData']['code'] ?? '', 'Spideli rental',
+                        ['name' => $rentalCarsData['cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('rental_success'), route('rental_cars_checkout')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('rental_cars_checkout')->with('mycoolpay_error', $e->getMessage());
+                }
+} else if ($rentalCarsData['cart_order']['payment_method'] == 'wave') {
+                // Wave, F78 (App\Services\Wave); the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\Wave::start('rental', $rentalCarsData['cart_order']['total_pay'], $rentalCarsData['cart_order']['currencyData']['code'] ?? '', 'Spideli rental',
+                        ['name' => $rentalCarsData['cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('rental_success'), route('rental_cars_checkout')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('rental_cars_checkout')->with('mycoolpay_error', $e->getMessage());
+                }
+} else if ($rentalCarsData['cart_order']['payment_method'] == 'kratos') {
+                // Kratos Pay, F78 (App\Services\KratosPay): card or Orange / MTN MoMo, chosen on our page; the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\KratosPay::start('rental', $rentalCarsData['cart_order']['total_pay'], $rentalCarsData['cart_order']['currencyData']['code'] ?? '', 'Spideli rental',
                         ['name' => $rentalCarsData['cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
                         route('rental_success'), route('rental_cars_checkout')));
                 } catch (\Throwable $e) {

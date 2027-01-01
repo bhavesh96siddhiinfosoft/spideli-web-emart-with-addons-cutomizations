@@ -254,6 +254,24 @@ class TransactionController extends Controller
                 } catch (\Throwable $e) {
                     return redirect()->route('transactions')->with('mycoolpay_error', $e->getMessage());
                 }
+} else if ($user_wallet['data']['payment_method'] == 'wave') {
+                // Wave, F78 (App\Services\Wave); the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\Wave::start('wallet', $user_wallet['data']['amount'], $user_wallet['data']['currencyData']['code'] ?? '', 'Spideli wallet top-up',
+                        ['name' => $user_wallet['data']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('wallet-success'), route('transactions')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('transactions')->with('mycoolpay_error', $e->getMessage());
+                }
+} else if ($user_wallet['data']['payment_method'] == 'kratos') {
+                // Kratos Pay, F78 (App\Services\KratosPay): card or Orange / MTN MoMo, chosen on our page; the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\KratosPay::start('wallet', $user_wallet['data']['amount'], $user_wallet['data']['currencyData']['code'] ?? '', 'Spideli wallet top-up',
+                        ['name' => $user_wallet['data']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('wallet-success'), route('transactions')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('transactions')->with('mycoolpay_error', $e->getMessage());
+                }
 } else if ($user_wallet['data']['payment_method'] == 'pispi') {
                 // #92: PI-SPI (App\Services\PiSpi): our page takes the customer's alias; the credentials stay on the server.
                 try {
@@ -569,6 +587,26 @@ class TransactionController extends Controller
             $sebpay_paid = \App\Services\Sebpay::confirmed($_GET['sebpay_token'], 'wallet');   // #92: proven with Sebpay (session approved)
             if ($sebpay_paid) {
                 $user_wallet['transaction_id'] = $sebpay_paid['reference'];
+                $user_wallet['payment_status'] = true;
+                Session::put('user_wallet', $user_wallet);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['wave_token'])) {
+            $wave_paid = \App\Services\Wave::confirmed($_GET['wave_token'], 'wallet');   // F78: proven with Wave (session complete and succeeded)
+            if ($wave_paid) {
+                $user_wallet['transaction_id'] = $wave_paid['reference'];
+                $user_wallet['payment_status'] = true;
+                Session::put('user_wallet', $user_wallet);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['kratos_token'])) {
+            $kratos_paid = \App\Services\KratosPay::confirmed($_GET['kratos_token'], 'wallet');   // F78: proven with Kratos Pay (transaction success)
+            if ($kratos_paid) {
+                $user_wallet['transaction_id'] = $kratos_paid['reference'];
                 $user_wallet['payment_status'] = true;
                 Session::put('user_wallet', $user_wallet);
                 Session::put('success', 'Payment successful');

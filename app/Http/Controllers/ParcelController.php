@@ -817,6 +817,24 @@ class ParcelController extends Controller
                 } catch (\Throwable $e) {
                     return redirect()->route('parcel_checkout')->with('mycoolpay_error', $e->getMessage());
                 }
+} else if ($parcel_cart['cart_order']['payment_method'] == 'wave') {
+                // Wave, F78 (App\Services\Wave); the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\Wave::start('parcel', $parcel_cart['cart_order']['total_pay'], $parcel_cart['cart_order']['currencyData']['code'] ?? '', 'Spideli parcel',
+                        ['name' => $parcel_cart['cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('parcel_success'), route('parcel_checkout')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('parcel_checkout')->with('mycoolpay_error', $e->getMessage());
+                }
+} else if ($parcel_cart['cart_order']['payment_method'] == 'kratos') {
+                // Kratos Pay, F78 (App\Services\KratosPay): card or Orange / MTN MoMo, chosen on our page; the keys stay on the server.
+                try {
+                    return redirect()->away(\App\Services\KratosPay::start('parcel', $parcel_cart['cart_order']['total_pay'], $parcel_cart['cart_order']['currencyData']['code'] ?? '', 'Spideli parcel',
+                        ['name' => $parcel_cart['cart_order']['authorName'] ?? '', 'email' => \Illuminate\Support\Facades\Auth::user()->email ?? ''],
+                        route('parcel_success'), route('parcel_checkout')));
+                } catch (\Throwable $e) {
+                    return redirect()->route('parcel_checkout')->with('mycoolpay_error', $e->getMessage());
+                }
 } else if ($parcel_cart['cart_order']['payment_method'] == 'pispi') {
                 // #92: PI-SPI (App\Services\PiSpi): our page takes the customer's alias; the credentials stay on the server.
                 try {
@@ -1132,6 +1150,24 @@ class ParcelController extends Controller
         if (isset($_GET['sebpay_token'])) {
             $sebpay_paid = \App\Services\Sebpay::confirmed($_GET['sebpay_token'], 'parcel');   // #92: proven with Sebpay (session approved)
             if ($sebpay_paid) {
+                $parcel_cart['payment_status'] = true;
+                Session::put('parcel_cart', $parcel_cart);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['wave_token'])) {
+            $wave_paid = \App\Services\Wave::confirmed($_GET['wave_token'], 'parcel');   // F78: proven with Wave (session complete and succeeded)
+            if ($wave_paid) {
+                $parcel_cart['payment_status'] = true;
+                Session::put('parcel_cart', $parcel_cart);
+                Session::put('success', 'Payment successful');
+                Session::save();
+            }
+        }
+        if (isset($_GET['kratos_token'])) {
+            $kratos_paid = \App\Services\KratosPay::confirmed($_GET['kratos_token'], 'parcel');   // F78: proven with Kratos Pay (transaction success)
+            if ($kratos_paid) {
                 $parcel_cart['payment_status'] = true;
                 Session::put('parcel_cart', $parcel_cart);
                 Session::put('success', 'Payment successful');

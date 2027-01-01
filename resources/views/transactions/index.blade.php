@@ -191,6 +191,16 @@
                                 <input type="radio" name="payment_method" id="sebpay_gn" value="sebpay_gn" class="custom-control-input">
                                 <label class="custom-control-label" for="sebpay_gn">{{ trans('lang.sebpay_gn') }}</label>
                             </div>
+                            {{-- F78 Wave (XOF): shown by showWaveOption() (layouts/footer) --}}
+                            <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="wave_box">
+                                <input type="radio" name="payment_method" id="wave" value="wave" class="custom-control-input">
+                                <label class="custom-control-label" for="wave">{{ trans('lang.wave') }}</label>
+                            </div>
+                            {{-- F78 Kratos Pay (XAF): shown by showKratosOption() (layouts/footer) --}}
+                            <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="kratos_box">
+                                <input type="radio" name="payment_method" id="kratos" value="kratos" class="custom-control-input">
+                                <label class="custom-control-label" for="kratos">{{ trans('lang.kratos') }}</label>
+                            </div>
                             {{-- #92 PI-SPI: shown by showPiSpiOption() (layouts/footer) --}}
                             <div class="custom-control custom-radio border-bottom py-2" style="display:none;" id="pispi_box">
                                 <input type="radio" name="payment_method" id="pispi" value="pispi" class="custom-control-input">
@@ -502,7 +512,7 @@
                 midtrans_image: $("#midtrans_image").val(),
                 midtrans_isSandbox: $("#midtrans_isSandbox").val()
             });
-        } else if (paymentMethod === "orangepay" || paymentMethod === "mycoolpay" || paymentMethod === "mypvit" || paymentMethod === "sebpay_cm" || paymentMethod === "sebpay_gn" || paymentMethod === "pispi") {
+        } else if (paymentMethod === "orangepay" || paymentMethod === "mycoolpay" || paymentMethod === "mypvit" || paymentMethod === "sebpay_cm" || paymentMethod === "sebpay_gn" || paymentMethod === "wave" || paymentMethod === "kratos" || paymentMethod === "pispi") {
             Object.assign(ajaxData, {
                 orangepay_enable: $("#orangepay_enable").val(),
                 orangepay_auth: $("#orangepay_auth").val(),
