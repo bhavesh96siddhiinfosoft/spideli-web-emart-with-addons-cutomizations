@@ -19,6 +19,8 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 Route::post('/delete-user', [App\Http\Controllers\ApiController::class, 'deleteUserFromDb'])->name('deleteUserFromDb');
 
 // F102: the Spideli app pays for event tickets and Travel one-way tickets (Authorization: Bearer <Firebase ID token>)
+// F83: the Store / Provider panels save or remove a browser for notifications, or send a test (Firebase ID token)
+Route::post('/web-push/panel', [App\Http\Controllers\WebPushPanelController::class, 'handle'])->middleware('throttle:30,1')->name('web-push.panel');
 Route::post('/app-payments/methods', [App\Http\Controllers\AppPaymentsController::class, 'methods'])->middleware('throttle:60,1')->name('app-payments.methods');
 Route::post('/app-payments/start', [App\Http\Controllers\AppPaymentsController::class, 'start'])->middleware('throttle:20,1')->name('app-payments.start');
 // F103: "I'm interested" in a Commodities post, from the app (pay a deal = kind com_deal of /start)
